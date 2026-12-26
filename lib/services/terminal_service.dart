@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:archive/archive_io.dart';
 import 'package:dio/dio.dart';
@@ -32,6 +33,9 @@ class TerminalBridge {
   static Process? _axsProcess;
   static final Map<String, _BackendSession> _sockets = {};
   static const _axsTimeout = Duration(seconds: 10);
+  /// Пока WebView не подтвердил подключение к PTY (termAttached), вывод
+  /// сессии идёт в буфер вкладки, а не выбрасывается.
+  static final Set<String> _pendingAttach = {};
 
   static bool get _isDesktop =>
       !kIsWeb && (Platform.isLinux || Platform.isMacOS || Platform.isWindows);
@@ -88,6 +92,7 @@ class TerminalBridge {
   /// сплитит её по пробелам: первый токен — программа, остальное — аргументы.
   static String _prootCommand(String nativeDir, String rootfs) {
     final proot = '$nativeDir/libproot.so';
+    final shared = FileService.sharedRoot;
     return [
       proot,
       '-r', rootfs,
@@ -98,6 +103,10 @@ class TerminalBridge {
       '-b', '/dev/urandom:/dev/random',
       '-b', '/proc/self/fd:/dev/fd',
       '-b', '/sdcard',
+      // Пользовательская папка видна в Alpine и как /sdcard/XunCode,
+      // и как домашняя директория /home/user (как в Acode).
+      '-b', '$shared:/sdcard/XunCode',
+      '-b', '$shared:/home/user',
       '/bin/sh', '-l',
     ].join(' ');
   }
@@ -127,6 +136,10 @@ class TerminalBridge {
     // наследуем родительское, иначе дочерние процессы остаются без PATH.
     _axsProcess = await Process.start(axs.path, [
       '-p', '0',
+      // WebView грузит terminal.html через file:// (origin «null») —
+      // дефолтный CORS AXS пропускает только https://localhost, из-за чего
+      // WebSocket и resize-запросы из эмулятора блокируются.
+      '--allow-any-origin',
       '-c', _prootCommand(nativeDir, rootfs),
     ], environment: {
       ...Platform.environment,
@@ -210,6 +223,25 @@ class TerminalBridge {
     _axsPort = port;
   }
 
+  /// Ждёт, пока HTTP-эндпоинт /status сервера реально начнёт отвечать:
+  /// строка «listening on …» появляется раньше, чем сокет готов принимать
+  /// соединения, из-за чего первые запросы к /terminals падали.
+  static Future<void> _awaitAxsReady(int port) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    var delay = const Duration(milliseconds: 50);
+    while (DateTime.now().isBefore(deadline)) {
+      try {
+        final res = await http
+            .get(Uri.parse('http://127.0.0.1:$port/status'))
+            .timeout(const Duration(seconds: 1));
+        if (res.statusCode == 200) return;
+      } catch (_) {}
+      await Future.delayed(delay);
+      delay = Duration(milliseconds: min(delay.inMilliseconds * 2, 400));
+    }
+    throw Exception('AXS port $port is not responding');
+  }
+
   static void _killAxs() {
     _axsProcess?.kill();
     _axsProcess = null;
@@ -233,6 +265,7 @@ class TerminalBridge {
     await _ensureAxs();
     final port = _axsPort;
     if (port == null) return null;
+    await _awaitAxsReady(port);
     try {
       final res = await http.post(
         Uri.parse('http://127.0.0.1:$port/execute-command'),
@@ -246,8 +279,22 @@ class TerminalBridge {
     }
   }
 
+  /// Подтверждение из WebView (termAttached): WebSocket эмулятора реально
+  /// подключён — только после этого Dart-мост перестаёт дублировать вывод.
+  static void markAttached(String id) {
+    _pendingAttach.remove(id);
+  }
+
+  static void markAttachFailed(String id) {
+    _pendingAttach.remove(id);
+  }
+
+  /// Сессия ещё не подтверждена эмулятором (attached-режим не готов).
+  static bool isPendingAttach(String id) => _pendingAttach.contains(id);
+
   /// Создаёт PTY-сессию на сервере: POST /terminals → текстовый pid.
   static Future<String> _createAxsSession(int port, int cols, int rows) async {
+    await _awaitAxsReady(port);
     final res = await http.post(
       Uri.parse('http://127.0.0.1:$port/terminals'),
       body: jsonEncode({'cols': cols.toString(), 'rows': rows.toString()}),
@@ -259,6 +306,25 @@ class TerminalBridge {
     final pid = res.body.trim().replaceAll('"', '');
     if (pid.isEmpty) throw Exception('Server returned empty session id');
     return pid;
+  }
+
+  /// WebSocket к PTY-сессии AXS (фолбэк, если WebView не смог подключиться).
+  static Future<WebSocket> _connectWs(int port, String pid) async {
+    const maxAttempts = 5;
+    Exception? lastError;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await WebSocket.connect(
+          'ws://127.0.0.1:$port/terminals/$pid',
+        ).timeout(const Duration(seconds: 5));
+      } on Exception catch (e) {
+        lastError = e;
+        if (attempt < maxAttempts) {
+          await Future.delayed(Duration(milliseconds: 300 * attempt));
+        }
+      }
+    }
+    throw lastError ?? Exception('WebSocket connection failed');
   }
 
   /// Путь к rootfs Alpine
@@ -609,14 +675,28 @@ class TerminalBridge {
   /// Write data to a terminal session by ID (used by plugins).
   static Future<void> write({required String id, required String data}) async {
     final s = _sockets[id];
-    if (s == null) return;
-    s.write(data);
+    if (s != null) {
+      s.write(data);
+      return;
+    }
+    // Нативные Android-сессии (limited shell fallback) живут в
+    // TerminalService и принимают ввод через MethodChannel.
+    if (!_isDesktop && !kIsWeb) {
+      try {
+        await _method.invokeMethod('write', {'id': id, 'data': data});
+      } catch (_) {}
+    }
   }
 
   /// Kill a terminal session by ID (used by plugins).
   static Future<void> kill({required String id}) async {
     final s = _sockets.remove(id);
     if (s != null) await s.close();
+    if (!_isDesktop && !kIsWeb) {
+      try {
+        await _method.invokeMethod('kill', {'id': id});
+      } catch (_) {}
+    }
   }
 
   // ── Helpers ────────────────────────────────────────────────────────
@@ -752,6 +832,8 @@ class TerminalSession {
   int rows;
   String? _pid; // pid PTY-сессии на стороне сервера
   StreamSubscription? _sub;
+  bool _dartFallbackActive = false;
+  bool _closed = false;
   final _output = StreamController<String>.broadcast();
 
   TerminalSession._(this.id, this.cols, this.rows);
@@ -772,10 +854,11 @@ class TerminalSession {
     _output.add('[terminal] engine ready on port $port\n');
     _pid = await TerminalBridge._createAxsSession(port, cols, rows);
     _output.add('[terminal] session pid $_pid, attaching…\n');
-    final ws = await _connectWs(port, _pid!);
-    final backend = _WebSocketBackend(ws);
-    TerminalBridge._sockets[id] = backend;
-    _sub = backend.output.listen((chunk) => _output.add(chunk));
+    // Вывод и ввод пойдут через WebSocket напрямую из WebView (termApi.attach).
+    // Dart-мост подключение НЕ открывает: сервер отдаёт поток вывода только
+    // одному WS-потребителю, двойное подключение убивало эмулятор.
+    // До подтверждения termAttached вывод копим в буфере вкладки.
+    TerminalBridge._pendingAttach.add(id);
   }
 
   /// Запуск нативного системного shell как дочернего процесса.
@@ -828,29 +911,48 @@ class TerminalSession {
     }
   }
 
-  Future<WebSocket> _connectWs(int port, String pid) async {
-    const maxAttempts = 5;
-    Exception? lastError;
-    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        return await WebSocket.connect(
-          'ws://127.0.0.1:$port/terminals/$pid',
-        ).timeout(const Duration(seconds: 5));
-      } on Exception catch (e) {
-        lastError = e;
-        if (attempt < maxAttempts) {
-          await Future.delayed(Duration(milliseconds: 300 * attempt));
-        }
-      }
-    }
-    throw lastError ?? Exception('WebSocket connection failed');
-  }
-
   Future<void> write(String data) async {
+    // В attached-режиме Android-сессии ввод уходит в WS из WebView; запись
+    // через Dart-мост нужна fallback-сессиям (limited shell) и плагинам.
     await TerminalBridge.write(id: id, data: data);
   }
 
   Future<void> writeLine(String line) => write('$line\n');
+
+  /// Аварийный фолбэк: WebView не смог подключить свой WebSocket к AXS.
+  /// Открываем подключение из Dart (оно становится единственным
+  /// потребителем вывода) и возвращаем сессию в обычный Dart-режим.
+  Future<void> enableDartFallback() async {
+    if (_dartFallbackActive || _closed || _output.isClosed) return;
+    final pid = _pid;
+    final port = TerminalBridge._axsPort;
+    if (pid == null || port == null || port <= 0) return;
+    _dartFallbackActive = true;
+    try {
+      final ws = await TerminalBridge._connectWs(port, pid);
+      if (_closed) {
+        try {
+          await ws.close();
+        } catch (_) {}
+        return;
+      }
+      final backend = _WebSocketBackend(ws);
+      TerminalBridge._sockets[id] = backend;
+      await _sub?.cancel();
+      _sub = backend.output.listen((chunk) {
+        if (!_output.isClosed) _output.add(chunk);
+      });
+      // Перерисовываем приглашение shell после подключения.
+      try {
+        ws.add('\r');
+      } catch (_) {}
+    } catch (e) {
+      _dartFallbackActive = false;
+      if (!_output.isClosed) {
+        _output.add('\n[terminal] fallback connection failed: $e\n');
+      }
+    }
+  }
 
   Future<void> resize(int c, int r) async {
     cols = c;
@@ -860,9 +962,20 @@ class TerminalSession {
       // ANSI resize не реализован в обёртке — обновляем только поля.
       return;
     }
-    await TerminalBridge._ensureAxs();
+    // Нативная Android-сессия (limited shell fallback) без AXS-PID.
+    if (_pid == null) {
+      try {
+        await TerminalBridge._method.invokeMethod(
+            'resize', {'id': id, 'cols': c, 'rows': r});
+      } catch (_) {}
+      return;
+    }
     final port = TerminalBridge._axsPort;
-    if (port == null || _pid == null) return;
+    if (port == null) return;
+    // В attached-режиме resize шлёт сам WebView (termApi.attach/onResize);
+    // дублировать запрос из Dart не нужно. Шлём его из Dart только если
+    // подключение к WebView сорвалось и работает Dart-фолбэк.
+    if (!_dartFallbackActive) return;
     try {
       await http
           .post(
@@ -875,11 +988,13 @@ class TerminalSession {
   }
 
   Future<void> kill() async {
+    _closed = true;
     runCatching(() => _sub?.cancel());
     _sub = null;
+    _dartFallbackActive = false;
+    TerminalBridge._pendingAttach.remove(id);
     // Завершаем PTY-сессию на стороне сервера.
-    if (!kIsWeb &&
-        (Platform.isAndroid)) {
+    if (!kIsWeb && Platform.isAndroid) {
       final port = TerminalBridge._axsPort;
       if (port != null && _pid != null) {
         try {
@@ -898,7 +1013,7 @@ class TerminalSession {
     final env = Platform.environment;
     final shellPath = env['SHELL'];
     if (shellPath != null && shellPath.isNotEmpty) {
-      return _ShellSpec(shellPath, const [], _labelFromPath(shellPath));
+      return _ShellSpec(shellPath, const ['-i'], _labelFromPath(shellPath));
     }
     if (Platform.isWindows) {
       // PowerShell или cmd.

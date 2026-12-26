@@ -174,7 +174,6 @@ class _TerminalPanelState extends State<TerminalPanel> {
     await _activate(_tabs.length - 1);
     await _attachDirectIfPossible(tab);
   }
-
   /// Прямое подключение эмулятора к AXS (архитектура AcodeX):
   /// ввод/вывод через WebSocket прямо в WebView, минуя Dart-мост.
   Future<void> _attachDirectIfPossible(TermTab tab) async {
@@ -184,12 +183,20 @@ class _TerminalPanelState extends State<TerminalPanel> {
     if (!_pageReady || _web == null) return;
     if (port == null || port <= 0 || pid == null || pid.isEmpty) return;
     try {
-      await _web!.evaluateJavascript(
+      final ok = await _web!.evaluateJavascript(
         source:
             "termApi.attach('${tab.id}', $port, '$pid', ${s.cols}, ${s.rows});",
       );
-      tab.attachedToWs = true;
-    } catch (_) {}
+      // attach возвращает false, если WebSocket создать не удалось —
+      // поднимаем Dart-фолбэк, чтобы вкладка не осталась «мёртвой».
+      if (ok == false) {
+        TerminalBridge.markAttachFailed(tab.id);
+        await s.enableDartFallback();
+      }
+    } catch (_) {
+      TerminalBridge.markAttachFailed(tab.id);
+      await s.enableDartFallback();
+    }
   }
 
   Future<void> _closeTab(int index) async {
@@ -228,6 +235,13 @@ class _TerminalPanelState extends State<TerminalPanel> {
   /// Реплей буфера + показ вкладки в эмуляторе.
   Future<void> _showTab(TermTab tab) async {
     if (!_pageReady || _web == null) return;
+    // Создаём xterm-инстанс (идемпотентно) и переключаемся на него ДО
+    // реплея: termApi.write пишет в текущую (currentId) вкладку.
+    await _web!.evaluateJavascript(
+      source:
+          "termApi.create('${tab.id}', ${tab.session.cols}, ${tab.session.rows});",
+    );
+    await _web!.evaluateJavascript(source: "termApi.show('${tab.id}');");
     if (tab.back.isNotEmpty) {
       final text = tab.back.toString();
       tab.back.clear();
@@ -239,11 +253,12 @@ class _TerminalPanelState extends State<TerminalPanel> {
         );
       }
     }
-    await _web!.evaluateJavascript(source: "termApi.show('${tab.id}');");
   }
 
   void _route(TermTab tab, String chunk) {
-    if (!mounted || tab.attachedToWs) return; // вывод уже идёт напрямую по WS
+    if (!mounted) return;
+    // Вывод идёт напрямую по WS, только когда WebView подтвердил подключение.
+    if (tab.attachedToWs && !TerminalBridge.isPendingAttach(tab.id)) return;
 
     if (tab.id != _tabs.elementAtOrNull(_active)?.id) {
       tab.appendBack(chunk);
@@ -457,6 +472,25 @@ class _TerminalPanelState extends State<TerminalPanel> {
           },
         );
         ctrl.addJavaScriptHandler(
+          handlerName: 'termAttached',
+          callback: (args) {
+            if (args.isEmpty || args[0] is! String) return null;
+            final id = args[0] as String;
+            final ok = args.length > 1 && args[1] == true;
+            final tab = _tabs.where((t) => t.id == id).firstOrNull;
+            if (ok) {
+              tab?.attachedToWs = true;
+              TerminalBridge.markAttached(id);
+            } else {
+              tab?.attachedToWs = false;
+              TerminalBridge.markAttachFailed(id);
+              // WebView не смог держать WS — переключаемся на Dart-мост.
+              tab?.session.enableDartFallback();
+            }
+            return null;
+          },
+        );
+        ctrl.addJavaScriptHandler(
           handlerName: 'termReady',
           callback: (args) {
             _pageReady = true;
@@ -474,16 +508,16 @@ class _TerminalPanelState extends State<TerminalPanel> {
     if (!_pageReady || _web == null) return;
     for (final t in _tabs) {
       await _web!.evaluateJavascript(
-        source: "termApi.create('${t.id}', 80, 24);",
+        source:
+            "termApi.create('${t.id}', ${t.session.cols}, ${t.session.rows});",
       );
+    }
+    // Показываем активную вкладку и реплеим именно её буфер.
+    if (_active >= 0 && _active < _tabs.length) {
+      await _showTab(_tabs[_active]);
     }
     for (final t in _tabs) {
       await _attachDirectIfPossible(t);
-    }
-    final legacyActive =
-        _active >= 0 && _active < _tabs.length && !_tabs[_active].attachedToWs;
-    if (legacyActive) {
-      await _showTab(_tabs[_active]);
     }
   }
 
