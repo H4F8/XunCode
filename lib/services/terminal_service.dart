@@ -511,21 +511,11 @@ class TerminalBridge {
     await d.create(recursive: true);
   }
 
-  /// Распаковка системным tar — сохраняет симлинки и права «как есть».
-  /// `-o` (ignore owner) обязателен: без него toybox-tar на Android падает
-  /// на chown, а обрыв посреди распаковки ломает симлинки.
-  static Future<bool> _trySystemTarRootfs(String gzPath, String dest) async {
-    for (final flags in const ['-xozf', '-xzf', '-xf']) {
-      try {
-        final r = await Process.run('tar', [flags, gzPath, '-C', dest]);
-        if (r.exitCode == 0) return true;
-      } catch (_) {}
-    }
-    return false;
-  }
-
   /// Полный цикл распаковки rootfs: системный tar с проверкой здоровья,
   /// затем чисто-Dart фолбэк. Битый вариант каждый раз стирается заново.
+  ///
+  /// `-o` (ignore owner) обязателен: без него toybox-tar на Android падает
+  /// на chown, а обрыв посреди распаковки ломает симлинки.
   @visibleForTesting
   static Future<void> extractRootfsArchive(
     String gzPath,
