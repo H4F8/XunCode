@@ -22,6 +22,8 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "isAlpineInstalled" -> result.success(terminalService.isInstalled())
                 "rootfsPath" -> result.success(terminalService.rootfsDir().absolutePath)
+                "internalTmpDir" -> result.success(terminalService.internalTmpDir().absolutePath)
+                "prootTmpDir" -> result.success(terminalService.prootTmpDir().absolutePath)
                 "markAlpineInstalled" -> {
                     terminalService.markInstalled()
                     result.success(true)
@@ -186,8 +188,19 @@ class MainActivity : FlutterActivity() {
                 "ensureLayout" -> {
                     runCatching {
                         val app = terminalService.appDataDir()
-                        listOf("plugins", "cache", "rootfs", "proot", "prefs", "database", "logs", "tmp")
+                        listOf("plugins", "cache", "proot", "prefs", "database", "logs", "tmp")
                             .forEach { java.io.File(app, it).mkdirs() }
+                        // Alpine rootfs и временные каталоги PRoot живут во
+                        // внутреннем app-private хранилище (filesDir), где
+                        // поддерживаются симлинки (внешний FUSE их ломает).
+                        terminalService.internalTmpDir()
+                        terminalService.prootTmpDir()
+                        terminalService.rootfsDir()
+                        // Подчищаем старый битый rootfs с внешнего хранилища.
+                        val legacy = java.io.File(app, "rootfs")
+                        if (legacy.exists()) {
+                            Thread { runCatching { legacy.deleteRecursively() } }.start()
+                        }
                         val shared = terminalService.sharedDir()
                         listOf("Projects", "Downloads", "Backups", "Exports", "Languages")
                             .forEach { java.io.File(shared, it).mkdirs() }

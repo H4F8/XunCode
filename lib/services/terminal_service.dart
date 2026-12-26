@@ -90,11 +90,30 @@ class TerminalBridge {
 
   /// Полная команда для старта Alpine внутри proot. Сервер исполнения
   /// сплитит её по пробелам: первый токен — программа, остальное — аргументы.
-  static String _prootCommand(String nativeDir, String rootfs) {
+  ///
+  /// Новый PRoot (v5+) требует явных загрузчиков: PROOT_LOADER /
+  /// PROOT_LOADER_32 задаются в окружении в [_ensureAxs]. Гостевое окружение
+  /// выставляем через /usr/bin/env, чтобы host-пути Android не протекали в
+  /// Alpine (HOME=/home/user, TMPDIR=/tmp, чистый PATH).
+  static String _prootCommand(String nativeDir, String rootfs) =>
+      buildProotCommand(
+        nativeDir: nativeDir,
+        rootfs: rootfs,
+        shared: FileService.sharedRoot,
+      );
+
+  /// Чистая сборка команды PRoot (вынесена для unit-тестов).
+  @visibleForTesting
+  static String buildProotCommand({
+    required String nativeDir,
+    required String rootfs,
+    required String shared,
+  }) {
     final proot = '$nativeDir/libproot.so';
-    final shared = FileService.sharedRoot;
     return [
       proot,
+      '-0',
+      '--link2symlink',
       '-r', rootfs,
       '-w', '/home/user',
       '-b', '/dev',
@@ -102,13 +121,49 @@ class TerminalBridge {
       '-b', '/sys',
       '-b', '/dev/urandom:/dev/random',
       '-b', '/proc/self/fd:/dev/fd',
-      '-b', '/sdcard',
       // Пользовательская папка видна в Alpine и как /sdcard/XunCode,
       // и как домашняя директория /home/user (как в Acode).
       '-b', '$shared:/sdcard/XunCode',
       '-b', '$shared:/home/user',
+      '/usr/bin/env',
+      'HOME=/home/user',
+      'TMPDIR=/tmp',
+      'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
       '/bin/sh', '-l',
     ].join(' ');
+  }
+
+  /// Внутренний app-private tmp (filesDir/tmp): поддерживает симлинки,
+  /// в отличие от внешнего FUSE-хранилища.
+  static Future<String> _internalTmpDir() async {
+    try {
+      final p = await _method.invokeMethod<String>('internalTmpDir');
+      if (p != null && p.isNotEmpty) {
+        final d = Directory(p);
+        if (!await d.exists()) await d.create(recursive: true);
+        return p;
+      }
+    } catch (_) {}
+    await FileService.ensureLayout();
+    final d = Directory(FileService.tmpDir);
+    if (!await d.exists()) await d.create(recursive: true);
+    return d.path;
+  }
+
+  /// Отдельный tmp для PRoot (распаковка лоадера и пр.).
+  static Future<String> _prootTmpDir() async {
+    try {
+      final p = await _method.invokeMethod<String>('prootTmpDir');
+      if (p != null && p.isNotEmpty) {
+        final d = Directory(p);
+        if (!await d.exists()) await d.create(recursive: true);
+        return p;
+      }
+    } catch (_) {}
+    final base = await _internalTmpDir();
+    final d = Directory('$base/proot-tmp');
+    if (!await d.exists()) await d.create(recursive: true);
+    return d.path;
   }
 
   static Future<void> _ensureAxs() async {
@@ -120,6 +175,7 @@ class TerminalBridge {
       _axsProcess = null;
       _axsPort = null;
     }
+    await FileService.ensureLayout();
     final axs = await _axsBinary();
     final nativeDir =
         await _method.invokeMethod<String>('getNativeLibraryDir') ?? '';
@@ -127,10 +183,9 @@ class TerminalBridge {
 
     // proot распаковывает свой загрузчик во временный каталог: без
     // доступного PROOT_TMP_DIR он умирает мгновенно на Android.
-    final tmpRoot = Directory(FileService.tmpDir);
-    if (!await tmpRoot.exists()) await tmpRoot.create(recursive: true);
-    final prootTmp = Directory('${tmpRoot.path}/proot-tmp');
-    if (!await prootTmp.exists()) await prootTmp.create(recursive: true);
+    // Каталоги обязаны лежать на внутреннем хранилище (симлинки!).
+    final internalTmp = await _internalTmpDir();
+    final prootTmp = await _prootTmpDir();
 
     // ВАЖНО: environment в dart:io ПОЛНОСТЬЮ заменяет окружение —
     // наследуем родительское, иначе дочерние процессы остаются без PATH.
@@ -143,10 +198,14 @@ class TerminalBridge {
       '-c', _prootCommand(nativeDir, rootfs),
     ], environment: {
       ...Platform.environment,
-      'LD_LIBRARY_PATH': nativeDir,
-      'PROOT_TMP_DIR': prootTmp.path,
-      'TMPDIR': prootTmp.path,
-      'HOME': tmpRoot.path,
+      // Новый PRoot: talloc статически слинкован, LD_LIBRARY_PATH не нужен;
+      // seccomp на Android 13+ роняет tracee — отключаем.
+      'PROOT_NO_SECCOMP': '1',
+      'PROOT_LOADER': '$nativeDir/libloader.so',
+      'PROOT_LOADER_32': '$nativeDir/libloader32.so',
+      'PROOT_TMP_DIR': prootTmp,
+      'TMPDIR': prootTmp,
+      'HOME': internalTmp,
     });
 
     // Сервер логирует «listening on 127.0.0.1:PORT» (ранние сборки писали
@@ -351,7 +410,7 @@ class TerminalBridge {
     if (prefs.getBool('alpine.installed') == true) {
       try {
         final root = await rootfsPath();
-        if (root.isNotEmpty && await _rootfsHealthy(root)) {
+        if (root.isNotEmpty && await isRootfsHealthy(root)) {
           final marker = File('$root/.installed');
           if (!await marker.exists()) {
             await marker.writeAsString('ok');
@@ -364,8 +423,8 @@ class TerminalBridge {
       await prefs.setBool('alpine.installed', false);
     }
     final v = await _method.invokeMethod<bool>('isAlpineInstalled');
-    final installed = v ?? false;
-    if (installed) await prefs.setBool('alpine.installed', true);
+    final installed = (v ?? false) && await isRootfsHealthy(await rootfsPath());
+    await prefs.setBool('alpine.installed', installed);
     return installed;
   }
 
@@ -405,14 +464,41 @@ class TerminalBridge {
   }
 
   /// Распаковывает встроенный в assets rootfs в рабочую директорию приложения.
-  /// Проверка здоровья rootfs: busybox существует как файл, /bin/sh
-  /// существует и НЕ является директорией. Старые версии распаковщика
-  /// превращали симлинк /bin/sh → /bin/busybox в пустую папку, из-за
-  /// чего proot мгновенно падал.
-  static Future<bool> _rootfsHealthy(String root) async {
-    if (!await File('$root/bin/busybox').exists()) return false;
-    if (await Directory('$root/bin/sh').exists()) return false;
-    return await File('$root/bin/sh').exists();
+  /// Проверка здоровья rootfs: busybox — непустой файл, /bin/sh существует,
+  /// не директория и указывает на busybox. Старые версии распаковщика на
+  /// внешнем FUSE-хранилище превращали симлинк /bin/sh → /bin/busybox в
+  /// пустой файл/папку, из-за чего proot мгновенно падал.
+  @visibleForTesting
+  static Future<bool> isRootfsHealthy(String root) async {
+    if (root.isEmpty) return false;
+    if (!await Directory(root).exists()) return false;
+
+    // Проверяем busybox без перехода по symlink: это должен быть обычный
+    // непустой файл внутри rootfs.
+    final busyboxPath = '$root/bin/busybox';
+    final busyboxType =
+        await FileSystemEntity.type(busyboxPath, followLinks: false);
+    if (busyboxType != FileSystemEntityType.file) return false;
+    if (await File(busyboxPath).length() <= 0) return false;
+
+    // /bin/sh в Alpine — symlink на /bin/busybox. Host-путь /bin/busybox на
+    // Android не существует, поэтому нельзя звать File.exists()/length()
+    // (они идут по абсолютному target наружу из rootfs). Проверяем сам
+    // тип записи и текст ссылки.
+    final shPath = '$root/bin/sh';
+    final shType = await FileSystemEntity.type(shPath, followLinks: false);
+    if (shType == FileSystemEntityType.link) {
+      try {
+        final target = await Link(shPath).target();
+        return target.contains('busybox');
+      } catch (_) {
+        return false;
+      }
+    }
+    if (shType == FileSystemEntityType.file) {
+      return await File(shPath).length() > 0;
+    }
+    return false;
   }
 
   static Future<void> _wipeRootfs(String root) async {
@@ -426,14 +512,41 @@ class TerminalBridge {
   }
 
   /// Распаковка системным tar — сохраняет симлинки и права «как есть».
+  /// `-o` (ignore owner) обязателен: без него toybox-tar на Android падает
+  /// на chown, а обрыв посреди распаковки ломает симлинки.
   static Future<bool> _trySystemTarRootfs(String gzPath, String dest) async {
-    for (final flags in const ['-xzf', '-xf']) {
+    for (final flags in const ['-xozf', '-xzf', '-xf']) {
       try {
         final r = await Process.run('tar', [flags, gzPath, '-C', dest]);
         if (r.exitCode == 0) return true;
       } catch (_) {}
     }
     return false;
+  }
+
+  /// Полный цикл распаковки rootfs: системный tar с проверкой здоровья,
+  /// затем чисто-Dart фолбэк. Битый вариант каждый раз стирается заново.
+  @visibleForTesting
+  static Future<void> extractRootfsArchive(
+    String gzPath,
+    String tarPath,
+    String root,
+    void Function(double progress, String stage)? onProgress,
+  ) async {
+    onProgress?.call(0.15, 'Extracting Alpine');
+    for (final flags in const ['-xozf', '-xzf', '-xf']) {
+      await _wipeRootfs(root);
+      try {
+        final r = await Process.run('tar', [flags, gzPath, '-C', root]);
+        if (r.exitCode == 0 && await isRootfsHealthy(root)) return;
+      } catch (_) {}
+    }
+    await _wipeRootfs(root);
+    await _extractTarEntries(tarPath, root, onProgress);
+    if (!await isRootfsHealthy(root)) {
+      throw StateError(
+          'Rootfs extraction failed verification (/bin/sh or /bin/busybox missing)');
+    }
   }
 
   /// Чисто-Dart фолбэк: настоящие симлинки (dart:io Link работает на
@@ -452,16 +565,19 @@ class TerminalBridge {
       var done = 0;
       for (final entry in archive) {
         final outPath = '$root/${entry.name}';
-        if (entry.isFile) {
+        // Важно: у symlink ArchiveFile.isFile == true (isFile в tar — это
+        // «не директория»), поэтому симлинк проверяем ПЕРВЫМ.
+        if (entry.isSymbolicLink) {
+          try {
+            await File(outPath).parent.create(recursive: true);
+            await Link(outPath).create(entry.nameOfLinkedFile);
+          } catch (_) {}
+        } else if (entry.isFile) {
           final f = File(outPath);
           await f.parent.create(recursive: true);
           await f.writeAsBytes(entry.content as List<int>, flush: false);
           // 0x40 = owner-exec в правах tar.
           if ((entry.mode & 0x40) != 0) execPaths.add(outPath);
-        } else if (entry.isSymbolicLink) {
-          try {
-            await Link(outPath).create(entry.nameOfLinkedFile);
-          } catch (_) {}
         } else {
           await Directory(outPath).create(recursive: true);
         }
@@ -489,7 +605,7 @@ class TerminalBridge {
 
     // Здоровый rootfs не трогаем; битый/недораспакованный от прошлых
     // версий — сносим и ставим заново (самозалечка при обновлении).
-    if (await _rootfsHealthy(root)) {
+    if (await isRootfsHealthy(root)) {
       await markAlpineInstalled();
       return;
     }
@@ -498,8 +614,7 @@ class TerminalBridge {
     await _wipeRootfs(root);
 
     final bytes = await rootBundle.load('$_kEmbeddedRootfsAsset/rootfs.tar.gz');
-    final tmpRoot = Directory(FileService.tmpDir);
-    if (!await tmpRoot.exists()) await tmpRoot.create(recursive: true);
+    final tmpRoot = Directory(await _internalTmpDir());
     final gzPath = '${tmpRoot.path}/embedded-rootfs.tar.gz';
     final tarPath = '${tmpRoot.path}/embedded-rootfs.tar';
     await File(gzPath).writeAsBytes(bytes.buffer.asUint8List());
@@ -513,18 +628,11 @@ class TerminalBridge {
       await output.close();
     }
 
-    onProgress?.call(0.15, 'Extracting Alpine');
-    if (!await _trySystemTarRootfs(gzPath, root)) {
-      await _extractTarEntries(tarPath, root, onProgress);
-    }
+    await extractRootfsArchive(gzPath, tarPath, root, onProgress);
 
     await _silent(() => File(gzPath).delete());
     await _silent(() => File(tarPath).delete());
 
-    if (!await _rootfsHealthy(root)) {
-      throw StateError(
-          'Rootfs extraction failed verification (/bin/sh or /bin/busybox missing)');
-    }
     onProgress?.call(1.0, 'Extracting Alpine');
     await markAlpineInstalled();
   }
@@ -562,9 +670,7 @@ class TerminalBridge {
     final url = 'https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/$arch/'
         'alpine-minirootfs-3.20.3-$arch.tar.gz';
 
-    await FileService.ensureLayout();
-    final tmpRoot = Directory(FileService.tmpDir);
-    if (!await tmpRoot.exists()) await tmpRoot.create(recursive: true);
+    final tmpRoot = Directory(await _internalTmpDir());
     final gzPath = '${tmpRoot.path}/alpine-minirootfs.tar.gz';
     final tarPath = '${tmpRoot.path}/alpine-minirootfs.tar';
 
@@ -609,10 +715,7 @@ class TerminalBridge {
         await output.close();
       }
 
-      onProgress?.call(0.15, 'Extracting');
-      if (!await _trySystemTarRootfs(gzPath, root)) {
-        await _extractTarEntries(tarPath, root, onProgress);
-      }
+      await extractRootfsArchive(gzPath, tarPath, root, onProgress);
 
       final resolv = File('$root/etc/resolv.conf');
       await resolv.parent.create(recursive: true);
@@ -620,7 +723,7 @@ class TerminalBridge {
 
       await _silent(() => File(gzPath).delete());
       await _silent(() => File(tarPath).delete());
-      if (!await _rootfsHealthy(root)) {
+      if (!await isRootfsHealthy(root)) {
         throw StateError('Rootfs extraction failed verification');
       }
       await prefs.setBool('rootfs_downloading', false);

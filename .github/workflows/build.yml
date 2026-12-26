@@ -96,6 +96,9 @@ jobs:
       - name: Analyze Dart sources
         run: flutter analyze --no-fatal-infos
 
+      - name: Run unit tests
+        run: flutter test
+
       - name: Build debug APK
         run: |
           flutter build apk --debug

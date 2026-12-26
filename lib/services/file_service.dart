@@ -40,8 +40,10 @@ class FileNode {
 ///
 /// Layout (Android 11+, no extra permissions):
 ///   privateRoot  = /storage/emulated/0/Android/data/com.xunkal1.xuncode/files
-///                    ├── plugins/    cache/    rootfs/    proot/
+///                    ├── plugins/    cache/    proot/
 ///                    ├── prefs/      database/ logs/      tmp/
+///   internalRoot = /data/user/0/com.xunkal1.xuncode/files  (symlink-safe)
+///                    ├── rootfs/    tmp/proot-tmp/        ← Alpine
 ///   sharedRoot   = /storage/emulated/0/Shared/XunCode
 ///                    ├── Projects/   Downloads/  Backups/  Exports/  Languages/
 ///
@@ -73,7 +75,7 @@ class FileService {
       _privateRoot = docs.path;
       _sharedRoot = '${docs.path}/Shared/XunCode';
       for (final sub in const [
-        'plugins', 'cache', 'rootfs', 'proot', 'prefs', 'database', 'logs', 'tmp',
+        'plugins', 'cache', 'proot', 'prefs', 'database', 'logs', 'tmp',
       ]) {
         await Directory('$_privateRoot/$sub').create(recursive: true);
       }
@@ -125,7 +127,6 @@ class FileService {
   // Private (Android/data/.../files) subfolders — survive only until uninstall.
   static String get pluginsDir => '$privateRoot/plugins';
   static String get cacheDir   => '$privateRoot/cache';
-  static String get rootfsDir  => '$privateRoot/rootfs';
   static String get prootDir   => '$privateRoot/proot';
   static String get prefsDir   => '$privateRoot/prefs';
   static String get dbDir      => '$privateRoot/database';
