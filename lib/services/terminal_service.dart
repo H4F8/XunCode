@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'file_service.dart';
 
-const _kEmbeddedRootfsAsset = 'assets/rootfs/';
+const _kEmbeddedRootfsAsset = 'assets/rootfs';
 
 /// Платформо-зависимый терминальный мост.
 ///
@@ -395,7 +395,8 @@ class TerminalBridge {
   /// Возвращает true, если в assets встроен rootfs.
   static Future<bool> hasEmbeddedRootfs() async {
     try {
-      final manifest = await rootBundle.loadString('$_kEmbeddedRootfsAsset/manifest.json');
+      final manifest =
+          await rootBundle.loadString('$_kEmbeddedRootfsAsset/manifest.json');
       final json = jsonDecode(manifest) as Map<String, dynamic>;
       return json['arch']?.toString().isNotEmpty ?? false;
     } catch (_) {
