@@ -61,6 +61,14 @@ jobs:
           path: market/Cargo.lock
           retention-days: 7
 
+      - name: Install Zig and cargo-zigbuild
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.VERCEL_TOKEN != ''
+        run: |
+          python3 -m pip install --user --break-system-packages ziglang cargo-zigbuild
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$(python3 -c 'import ziglang, os; print(os.path.dirname(ziglang.__file__))')" >> "$GITHUB_PATH"
+          rustup target add x86_64-unknown-linux-gnu
+
       - name: Deploy to Vercel (production)
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.VERCEL_TOKEN != ''
         run: |
