@@ -34,7 +34,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             market/target
-          key: market-${{ hashFiles('market/Cargo.toml') }}-${{ hashFiles('market/src/**/*.rs') }}
+          key: market-${{ hashFiles('market/Cargo.toml') }}-${{ hashFiles('market/Cargo.lock') }}-${{ hashFiles('market/src/**/*.rs', 'market/api/**/*.rs') }}
           restore-keys: market-
 
       - name: Test
@@ -49,3 +49,10 @@ jobs:
           name: xuncode-market-${{ github.sha }}
           path: market/target/release/xuncode-market
           retention-days: 14
+
+      - name: Upload Cargo.lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-cargo-lock
+          path: market/Cargo.lock
+          retention-days: 7
