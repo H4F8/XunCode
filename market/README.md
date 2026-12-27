@@ -44,8 +44,22 @@ token or raw GitHub access token) whose login is in `ADMIN_GITHUB_LOGINS`
 
 ## Vercel deployment
 
-The Vercel project uses **`market/` as its Root Directory** and is connected
-to this GitHub repository, so every push to `main` deploys automatically.
+The Vercel project uses **`market/` as its Root Directory**. Deployments are
+published automatically by the **Build XunCode Market Backend** GitHub Actions
+workflow (`.github/workflows/market.yml`): on every push to `main` it runs
+tests, builds the Rust function with `vercel build`, and uploads the prebuilt
+output with `vercel deploy --prebuilt --prod`.
+
+Add these repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Where to get it |
+|--------|-----------------|
+| `VERCEL_TOKEN` | Vercel → Account Settings → Tokens |
+| `VERCEL_ORG_ID` | Vercel project → Settings → General → Team ID |
+| `VERCEL_PROJECT_ID` | Vercel project → Settings → General → Project ID |
+
+If `VERCEL_TOKEN` is not set, the deploy step is skipped and only tests/build
+run.
 
 - `vercel.json` rewrites every request to `/api/axum`.
 - `api/axum.rs` is the Vercel Function entrypoint (`[[bin]] name = "axum"` in
