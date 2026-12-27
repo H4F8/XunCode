@@ -6,171 +6,343 @@
 <title>XunCode Plugins Marketplace</title>
 <style>
 :root {
-  --bg: #1e1e1e;
-  --bg2: #252526;
-  --bg3: #2d2d2d;
-  --bg4: #3c3c3c;
-  --fg: #d4d4d4;
-  --fg-bright: #ffffff;
-  --fg-muted: #888888;
-  --accent: #007acc;
-  --accent-hover: #006bb3;
-  --accent-light: #4fc1ff;
-  --green: #4ec9b0;
-  --red: #f44747;
-  --yellow: #cca700;
-  --border: #3c3c3c;
-  --radius: 6px;
-  --shadow: 0 2px 8px rgba(0,0,0,.4);
+  --bg: #0f1218;
+  --bg2: #141922;
+  --bg3: #1a202b;
+  --bg4: #222a38;
+  --fg: #e2e8f1;
+  --fg-bright: #f8fafc;
+  --fg-muted: #93a1b5;
+  --fg-dim: #6f7d92;
+  --accent: #1f6feb;
+  --accent-hover: #388bfd;
+  --accent-light: #79c0ff;
+  --accent-soft: rgba(47,129,247,.14);
+  --green: #3fb950;
+  --red: #f85149;
+  --yellow: #e3b341;
+  --border: #273142;
+  --border-strong: #364357;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --shadow: 0 14px 36px rgba(0,0,0,.34);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; color-scheme: dark; }
 body {
-  background: var(--bg);
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(900px 420px at 50% -140px, rgba(47,129,247,.14), transparent 65%),
+    var(--bg);
   color: var(--fg);
-  font-family: -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   font-size: 14px;
   line-height: 1.6;
-  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
 }
+::selection { background: rgba(47,129,247,.35); color: #fff; }
+a { color: var(--accent-light); }
+img { max-width: 100%; }
+button, input, select, textarea { font: inherit; }
 
 /* ── Header ────────────────────────────────────────────────────────── */
 header {
-  background: var(--bg2);
-  border-bottom: 1px solid var(--border);
-  padding: 0 24px;
   position: sticky;
   top: 0;
   z-index: 100;
-  box-shadow: 0 1px 4px rgba(0,0,0,.3);
+  background: rgba(15,18,24,.86);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 .header-inner {
-  max-width: 1200px;
+  max-width: 1180px;
   margin: 0 auto;
+  padding: 10px 24px;
+  min-height: 64px;
   display: flex;
   align-items: center;
-  height: 56px;
   gap: 16px;
 }
 .logo {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   text-decoration: none;
   color: var(--fg-bright);
+  min-width: 0;
   flex-shrink: 0;
 }
 .logo-icon {
-  width: 28px; height: 28px;
-  background: var(--accent);
-  border-radius: 6px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 16px; font-weight: 700; color: #fff;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2f81f7, #0ea5e9);
+  box-shadow: 0 6px 18px rgba(47,129,247,.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -.5px;
+  color: #fff;
 }
 .logo-text {
-  font-size: 17px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 650;
   letter-spacing: -.2px;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 .logo-sub {
-  font-size: 11px;
-  color: var(--fg-muted);
-  margin-top: -2px;
+  font-size: 11.5px;
+  color: var(--fg-dim);
+  line-height: 1.3;
+  margin-top: 1px;
+  white-space: nowrap;
 }
 header nav {
   margin-left: auto;
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 11px;
 }
 header nav button {
   background: transparent;
-  color: var(--fg);
-  border: 1px solid transparent;
-  padding: 6px 14px;
-  border-radius: var(--radius);
+  color: var(--fg-muted);
+  border: 0;
+  padding: 7px 14px;
+  border-radius: 8px;
   cursor: pointer;
-  font: inherit;
   font-size: 13px;
-  transition: all .15s;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background .15s, color .15s;
 }
 header nav button:hover {
-  background: var(--bg3);
+  color: var(--fg-bright);
+  background: rgba(255,255,255,.05);
 }
 header nav button.active {
   background: var(--accent);
   color: #fff;
+  box-shadow: 0 4px 12px rgba(31,111,235,.3);
 }
+.auth-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 32px;
+}
+.auth-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.auth-name {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-bright);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.avatar {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+  background: var(--bg4);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.auth-box .btn { padding: 6px 12px; }
+.show-sm { display: none; }
 
 /* ── Main ──────────────────────────────────────────────────────────── */
 main {
-  max-width: 1200px;
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 28px 24px 60px;
+  padding: 32px 24px 48px;
+  display: flex;
+  flex-direction: column;
 }
 .section { display: none; }
-.section.active { display: block; }
+.section.active {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  animation: sectionIn .18s ease-out;
+}
+@keyframes sectionIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.section-heading {
+  color: var(--fg-bright);
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -.2px;
+  line-height: 1.3;
+  margin-bottom: 6px;
+}
+.section-lead {
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.65;
+  margin-bottom: 22px;
+  max-width: 640px;
+}
+.subheading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  margin-top: 32px;
+}
+.subheading::before {
+  content: "";
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--accent);
+  display: inline-block;
+  flex-shrink: 0;
+}
 
 /* ── Search ────────────────────────────────────────────────────────── */
 .search-bar {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   margin-bottom: 24px;
-  flex-wrap: wrap;
+  align-items: stretch;
 }
 .search-input {
-  flex: 1;
-  min-width: 200px;
+  flex: 1 1 320px;
+  min-width: 0;
   position: relative;
+  display: flex;
+  align-items: center;
 }
-.search-input input {
-  width: 100%;
-  background: var(--bg3);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  padding: 10px 14px 10px 36px;
-  border-radius: var(--radius);
-  font: inherit;
-  font-size: 14px;
-  transition: border-color .15s;
-}
-.search-input input:focus { outline: none; border-color: var(--accent); }
 .search-input .search-icon {
   position: absolute;
-  left: 11px; top: 50%; transform: translateY(-50%);
-  color: var(--fg-muted); font-size: 14px;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  color: var(--fg-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
-.filter-select {
-  background: var(--bg3);
+.search-input .search-icon svg { width: 18px; height: 18px; display: block; }
+.search-input input {
+  width: 100%;
+  height: 46px;
+  background: var(--bg2);
   color: var(--fg);
   border: 1px solid var(--border);
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  font: inherit;
+  padding: 0 14px 0 42px;
+  border-radius: 12px;
+  font-size: 14px;
+  transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.search-input input::placeholder { color: var(--fg-dim); }
+.search-input input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg3);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.filter-select {
+  flex: 0 0 auto;
+  height: 46px;
+  min-width: 165px;
+  background-color: var(--bg2);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a98ad' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 13px center;
+  background-size: 14px;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  padding: 0 38px 0 14px;
+  border-radius: 12px;
   font-size: 13px;
   cursor: pointer;
-  min-width: 140px;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color .15s, box-shadow .15s, background-color .15s;
 }
+.filter-select:hover { border-color: var(--border-strong); }
+.filter-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.filter-select option { background: var(--bg2); color: var(--fg); }
 
-/* ── Plugin Grid ───────────────────────────────────────────────────── */
+/* ── Plugin Grid & Cards ───────────────────────────────────────────── */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 16px;
+  align-items: stretch;
+}
+.grid.is-empty {
+  flex: 1 1 auto;
+  grid-template-columns: 1fr;
+  align-content: stretch;
+}
+.grid.is-empty > .empty {
+  min-height: 260px;
+  height: 100%;
 }
 .plugin-card {
-  background: var(--bg2);
+  min-width: 0;
+  background: rgba(20,25,34,.78);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 14px;
   padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: box-shadow .15s, border-color .15s;
   cursor: pointer;
+  transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease, background .15s ease;
 }
 .plugin-card:hover {
-  box-shadow: var(--shadow);
-  border-color: var(--accent);
+  transform: translateY(-2px);
+  border-color: rgba(47,129,247,.55);
+  background: var(--bg3);
+  box-shadow: 0 12px 30px rgba(0,0,0,.32);
 }
 .card-top {
   display: flex;
@@ -178,18 +350,33 @@ main {
   gap: 12px;
 }
 .card-icon {
-  width: 40px; height: 40px;
-  background: var(--bg4);
-  border-radius: 8px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 18px;
-  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  aspect-ratio: 1;
+  background: linear-gradient(145deg, var(--bg4), var(--bg3));
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  line-height: 1;
+  overflow: hidden;
+}
+.card-icon img,
+.detail-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .card-info { flex: 1; min-width: 0; }
 .card-info h3 {
   color: var(--fg-bright);
   font-size: 15px;
   font-weight: 600;
+  line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -198,44 +385,47 @@ main {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
-  color: var(--fg-muted);
-  margin-top: 2px;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--fg-dim);
+  flex-wrap: wrap;
 }
 .card-author { color: var(--accent-light); }
 .card-desc {
-  color: var(--fg);
-  font-size: 12px;
-  opacity: .85;
+  flex: 1;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  flex: 1;
 }
 .card-footer {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 11px;
-  color: var(--fg-muted);
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--fg-dim);
   border-top: 1px solid var(--border);
   padding-top: 10px;
 }
 .stars { color: var(--yellow); letter-spacing: 1px; }
-.downloads { display: flex; align-items: center; gap: 3px; }
+.downloads { display: inline-flex; align-items: center; gap: 3px; }
 .card-tags {
   display: flex;
-  gap: 4px;
+  gap: 5px;
   flex-wrap: wrap;
 }
 .tag {
   background: var(--bg3);
   color: var(--fg-muted);
-  font-size: 10px;
-  padding: 2px 7px;
-  border-radius: 10px;
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
   border: 1px solid var(--border);
+  line-height: 1.5;
 }
 .card-actions {
   margin-left: auto;
@@ -244,34 +434,41 @@ main {
 
 /* ── Buttons ───────────────────────────────────────────────────────── */
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   background: var(--accent);
   color: #fff;
-  border: none;
-  padding: 7px 14px;
-  border-radius: var(--radius);
+  border: 1px solid transparent;
+  padding: 9px 16px;
+  border-radius: 9px;
   cursor: pointer;
-  font: inherit;
   font-size: 13px;
-  font-weight: 500;
-  transition: background .15s;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
   white-space: nowrap;
+  transition: background .15s, border-color .15s, transform .1s, opacity .15s;
 }
 .btn:hover { background: var(--accent-hover); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 .btn-outline {
   background: transparent;
   color: var(--fg);
-  border: 1px solid var(--border);
+  border-color: var(--border-strong);
 }
-.btn-outline:hover { background: var(--bg3); }
+.btn-outline:hover { background: var(--bg3); border-color: var(--accent); }
 .btn-danger {
   background: transparent;
   color: var(--red);
-  border: 1px solid var(--red);
+  border-color: rgba(248,81,73,.55);
 }
-.btn-danger:hover { background: rgba(244,71,71,.1); }
-.btn-sm { padding: 4px 10px; font-size: 11px; }
+.btn-danger:hover { background: rgba(248,81,73,.12); border-color: var(--red); }
+.btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 7px; }
 .btn-success { background: var(--green); }
-.btn-success:hover { opacity: .85; }
+.btn-success:hover { background: #4ac95d; }
 
 /* ── Plugin Detail View ────────────────────────────────────────────── */
 .back-link {
@@ -281,13 +478,15 @@ main {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   cursor: pointer;
+  align-self: flex-start;
 }
+.back-link:hover { text-decoration: underline; }
 .plugin-detail {
-  background: var(--bg2);
+  background: rgba(20,25,34,.82);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 16px;
   padding: 28px;
 }
 .detail-header {
@@ -297,29 +496,43 @@ main {
   margin-bottom: 20px;
 }
 .detail-icon {
-  width: 56px; height: 56px;
-  background: var(--accent);
-  border-radius: 12px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 24px;
-  flex-shrink: 0;
+  width: 60px;
+  height: 60px;
+  flex: 0 0 60px;
+  aspect-ratio: 1;
+  background: linear-gradient(135deg, #2f81f7, #0ea5e9);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  line-height: 1;
+  overflow: hidden;
+  box-shadow: 0 8px 22px rgba(47,129,247,.24);
 }
+.detail-info { min-width: 0; }
 .detail-info h1 {
   color: var(--fg-bright);
   font-size: 22px;
   font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .detail-info .subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
   color: var(--fg-muted);
   font-size: 13px;
-  margin-top: 4px;
+  margin-top: 6px;
 }
-.detail-info .subtitle span { margin-right: 12px; }
 .detail-desc {
   font-size: 14px;
   color: var(--fg);
   margin: 16px 0;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 .detail-section {
   margin-top: 20px;
@@ -327,129 +540,167 @@ main {
   border-top: 1px solid var(--border);
 }
 .detail-section h2 {
-  color: var(--green);
-  font-size: 14px;
+  color: var(--fg);
+  font-size: 12.5px;
   font-weight: 600;
   margin-bottom: 10px;
   text-transform: uppercase;
-  letter-spacing: .5px;
+  letter-spacing: .08em;
 }
 .permissions-list {
-  display: flex; flex-wrap: wrap; gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .permission-badge {
   background: var(--bg3);
   border: 1px solid var(--border);
   padding: 4px 10px;
-  border-radius: 4px;
+  border-radius: 7px;
   font-size: 12px;
   color: var(--accent-light);
 }
 .review-item {
   background: var(--bg3);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px;
+  border-radius: 11px;
+  padding: 13px 14px;
   margin-bottom: 8px;
 }
 .review-header {
-  display: flex; justify-content: space-between; align-items: center;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 6px;
 }
 .review-header .author { color: var(--fg-bright); font-weight: 600; font-size: 13px; }
-.review-header .date { color: var(--fg-muted); font-size: 11px; }
-.review-text { font-size: 13px; color: var(--fg); }
+.review-header .date { color: var(--fg-dim); font-size: 11px; }
+.review-text { font-size: 13px; color: var(--fg); line-height: 1.6; overflow-wrap: anywhere; }
 .detail-actions {
-  display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap;
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+  flex-wrap: wrap;
 }
 
-/* ── Submit Form ───────────────────────────────────────────────────── */
-.form-container {
-  max-width: 600px;
-}
-.form-group {
-  margin-bottom: 16px;
-}
+/* ── Forms ─────────────────────────────────────────────────────────── */
+.form-container { max-width: 640px; }
+.form-group { margin-bottom: 16px; }
 .form-group label {
   display: block;
   color: var(--fg-muted);
-  font-size: 11px;
+  font-size: 11.5px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: .5px;
-  margin-bottom: 6px;
+  letter-spacing: .05em;
+  margin-bottom: 7px;
 }
 .form-group input,
 .form-group textarea,
 .form-group select {
   width: 100%;
-  background: var(--bg3);
+  background: var(--bg2);
   color: var(--fg);
   border: 1px solid var(--border);
-  padding: 9px 12px;
-  border-radius: var(--radius);
-  font: inherit;
+  padding: 11px 13px;
+  border-radius: 10px;
   font-size: 14px;
-  transition: border-color .15s;
+  transition: border-color .15s, box-shadow .15s, background .15s;
 }
+.form-group input::placeholder,
+.form-group textarea::placeholder { color: var(--fg-dim); }
 .form-group input:focus,
-.form-group textarea:focus {
+.form-group textarea:focus,
+.form-group select:focus {
   outline: none;
   border-color: var(--accent);
+  background: var(--bg3);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.form-group textarea { resize: vertical; min-height: 80px; }
+.form-group textarea { resize: vertical; min-height: 96px; }
 .form-group .hint {
-  color: var(--fg-muted);
-  font-size: 11px;
-  margin-top: 4px;
+  color: var(--fg-dim);
+  font-size: 11.5px;
+  margin-top: 5px;
+}
+code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+  font-size: .92em;
 }
 
 /* ── Admin ─────────────────────────────────────────────────────────── */
 .admin-section {
-  background: var(--bg2);
+  background: rgba(20,25,34,.82);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 20px;
+  border-radius: 16px;
+  padding: 24px;
 }
 .pending-item {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
   background: var(--bg3);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 11px;
   padding: 14px;
   margin-bottom: 10px;
-  flex-wrap: wrap;
 }
-.pending-item .info { flex: 1; min-width: 200px; }
+.pending-item .info { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
 .pending-item .info strong { color: var(--fg-bright); }
-.pending-item .muted { font-size: 12px; margin-top: 2px; }
-.pending-actions { display: flex; gap: 6px; }
+.pending-item .muted { font-size: 12px; margin-top: 2px; color: var(--fg-muted); }
+.pending-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* ── Footer ────────────────────────────────────────────────────────── */
 footer {
+  flex-shrink: 0;
+  margin-top: 0;
   border-top: 1px solid var(--border);
-  padding: 28px 24px;
-  margin-top: 60px;
+  background: rgba(20,25,34,.78);
+  padding: 24px;
+}
+.footer-inner {
+  max-width: 1180px;
+  margin: 0 auto;
   text-align: center;
-  background: var(--bg2);
 }
 .footer-links {
   display: flex;
   justify-content: center;
-  gap: 20px;
+  align-items: center;
+  gap: 6px 8px;
   flex-wrap: wrap;
   margin-bottom: 14px;
 }
 .footer-links a {
-  color: var(--accent-light);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--fg-muted);
   text-decoration: none;
   font-size: 13px;
+  padding: 7px 11px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition: color .15s, background .15s, border-color .15s;
 }
-.footer-links a:hover { text-decoration: underline; }
+.footer-links a:hover {
+  color: var(--fg-bright);
+  background: var(--bg3);
+  border-color: var(--border);
+  text-decoration: none;
+}
+.footer-links svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  display: block;
+}
 .footer-copy {
-  color: var(--fg-muted);
+  color: var(--fg-dim);
   font-size: 12px;
+  line-height: 1.5;
 }
 
 /* ── Toast ─────────────────────────────────────────────────────────── */
@@ -457,42 +708,174 @@ footer {
   position: fixed;
   bottom: 24px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 8px);
+  max-width: calc(100vw - 32px);
   background: var(--accent);
   color: #fff;
-  padding: 10px 18px;
-  border-radius: var(--radius);
+  padding: 11px 18px;
+  border-radius: 10px;
   font-size: 13px;
   font-weight: 500;
+  text-align: center;
   box-shadow: var(--shadow);
   opacity: 0;
-  transition: opacity .2s;
+  transition: opacity .2s, transform .2s;
   pointer-events: none;
   z-index: 1000;
 }
-.toast.show { opacity: 1; }
-.toast.error { background: var(--red); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.error { background: #b62324; }
 
-/* ── Empty state ───────────────────────────────────────────────────── */
+/* ── Empty states ──────────────────────────────────────────────────── */
 .empty {
-  padding: 60px 20px;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 260px;
+  padding: 48px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   text-align: center;
   color: var(--fg-muted);
+  background:
+    radial-gradient(520px 220px at 50% 0%, rgba(47,129,247,.09), transparent 70%),
+    rgba(255,255,255,.015);
+  border: 1px dashed var(--border-strong);
+  border-radius: 18px;
 }
-.empty-icon { font-size: 40px; margin-bottom: 12px; }
+.empty.compact {
+  min-height: 0;
+  padding: 26px 18px;
+  gap: 6px;
+  border-style: solid;
+  border-color: var(--border);
+  border-radius: 12px;
+  background: var(--bg2);
+}
+.empty-icon {
+  width: 62px;
+  height: 62px;
+  flex: 0 0 62px;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  color: var(--accent-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+.empty-icon svg { width: 28px; height: 28px; display: block; }
+.empty.compact .empty-icon {
+  width: 42px;
+  height: 42px;
+  flex-basis: 42px;
+  border-radius: 12px;
+  margin-bottom: 2px;
+}
+.empty.compact .empty-icon svg { width: 20px; height: 20px; }
+.empty-title {
+  color: var(--fg-bright);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.empty.compact .empty-title { font-size: 13.5px; }
+.empty-text {
+  max-width: 440px;
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.empty-text a {
+  color: var(--accent-light);
+  font-weight: 500;
+  text-decoration: none;
+}
+.empty-text a:hover { text-decoration: underline; }
+.spinner {
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid rgba(121,192,255,.22);
+  border-top-color: var(--accent-light);
+  border-radius: 50%;
+  display: block;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ── Responsive ────────────────────────────────────────────────────── */
-@media (max-width: 640px) {
-  header { padding: 0 14px; }
-  .header-inner { height: 48px; }
-  .logo-text { font-size: 15px; }
+@media (max-width: 820px) {
+  .header-inner {
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    padding: 12px 16px;
+    min-height: 0;
+  }
+  .logo { margin-right: auto; }
   .logo-sub { display: none; }
-  header nav button { padding: 5px 10px; font-size: 12px; }
-  main { padding: 16px 14px; }
-  .grid { grid-template-columns: 1fr; }
+  .auth-box { order: 2; margin-left: 0; }
+  header nav {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    overflow-x: auto;
+    justify-content: space-between;
+    scrollbar-width: none;
+  }
+  header nav::-webkit-scrollbar { display: none; }
+  header nav button { flex: 1 0 auto; padding: 7px 10px; }
+}
+
+@media (max-width: 640px) {
+  main { padding: 20px 16px 36px; }
+  .search-bar { flex-direction: column; gap: 10px; }
+  .search-input { flex: 1 1 auto; }
+  .filter-select { width: 100%; }
+  .grid { grid-template-columns: 1fr; gap: 12px; }
+  .grid.is-empty > .empty { min-height: 230px; padding: 36px 18px; }
+  .empty-icon { width: 54px; height: 54px; flex-basis: 54px; border-radius: 14px; }
+  .empty-icon svg { width: 24px; height: 24px; }
   .plugin-detail { padding: 18px; }
-  .detail-header { flex-direction: column; }
-  .footer-links { gap: 12px; }
+  .detail-header { flex-direction: column; gap: 12px; }
+  .detail-info h1 { font-size: 20px; }
+  .admin-section { padding: 18px; }
+  footer { padding: 20px 16px; }
+  .footer-links { gap: 4px 6px; }
+  .footer-links a { padding: 6px 8px; font-size: 12.5px; }
+}
+
+@media (max-width: 560px) {
+  .logo-text { font-size: 15px; }
+  .hide-sm { display: none; }
+  .show-sm { display: inline; }
+  .auth-name { max-width: 88px; }
+}
+
+@media (max-width: 430px) {
+  .auth-name { display: none; }
+}
+
+@media (max-width: 380px) {
+  .header-inner { padding: 10px 12px; }
+  .logo-icon { width: 32px; height: 32px; flex-basis: 32px; font-size: 14px; }
+  .logo-text { font-size: 14px; }
+  main { padding: 16px 12px 32px; }
+  footer { padding: 18px 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 </style>
 </head>
@@ -514,7 +897,7 @@ footer {
       <button data-tab="ideas" onclick="showSection('ideas')">Идеи</button>
       <button data-tab="admin" id="nav-admin" onclick="showSection('admin')" style="display:none">Админ</button>
     </nav>
-    <div id="auth-box" style="display:flex;align-items:center;gap:8px;margin-left:8px;"></div>
+    <div id="auth-box" class="auth-box"></div>
   </div>
 </header>
 
@@ -524,8 +907,10 @@ footer {
 <section class="section active" id="sec-browse">
   <div class="search-bar">
     <div class="search-input">
-      <span class="search-icon">🔍</span>
-      <input type="text" id="search-input" placeholder="Поиск плагинов по названию, автору, описанию…" oninput="debouncedSearch()" />
+      <span class="search-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      </span>
+      <input type="text" id="search-input" aria-label="Поиск плагинов" placeholder="Поиск плагинов по названию, автору, описанию…" oninput="debouncedSearch()" />
     </div>
     <select class="filter-select" id="sort-select" onchange="renderPlugins()">
       <option value="rating">По рейтингу</option>
@@ -533,8 +918,11 @@ footer {
       <option value="name">По имени</option>
     </select>
   </div>
-  <div id="plugin-grid" class="grid">
-    <div class="empty"><div class="empty-icon">⏳</div>Загрузка…</div>
+  <div id="plugin-grid" class="grid is-empty">
+    <div class="empty">
+      <div class="empty-icon"><span class="spinner" aria-hidden="true"></span></div>
+      <div class="empty-title">Загрузка…</div>
+    </div>
   </div>
 </section>
 
@@ -547,8 +935,8 @@ footer {
 <!-- ── Submit Section ─────────────────────────────────────────────── -->
 <section class="section" id="sec-submit">
   <div class="form-container">
-    <h2 style="color:var(--green); font-size:18px; margin-bottom:6px;">Отправить плагин</h2>
-    <p style="color:var(--fg-muted); font-size:13px; margin-bottom:20px;">
+    <h2 class="section-heading">Отправить плагин</h2>
+    <p class="section-lead">
       Достаточно названия и ссылки на репозиторий. Репозиторий должен содержать
       <code style="background:var(--bg3);padding:1px 5px;border-radius:3px;">plugin.json</code> и
       <code style="background:var(--bg3);padding:1px 5px;border-radius:3px;">main.js</code> в корне —
@@ -570,8 +958,8 @@ footer {
 <!-- ── Ideas Section ──────────────────────────────────────────────── -->
 <section class="section" id="sec-ideas">
   <div class="form-container">
-    <h2 style="color:var(--green); font-size:18px; margin-bottom:6px;">💡 Предложить идею</h2>
-    <p style="color:var(--fg-muted); font-size:13px; margin-bottom:20px;">
+    <h2 class="section-heading">Предложить идею</h2>
+    <p class="section-lead">
       Есть идея для XunCode или плагина? Напишите — разработчик прочитает каждую.
     </p>
 
@@ -589,9 +977,7 @@ footer {
       <button class="btn" id="i-submit">Отправить идею</button>
     </div>
 
-    <h2 style="color:var(--green); font-size:14px; margin-top:32px; text-transform:uppercase; letter-spacing:.5px;">
-      Предложенные идеи (<span id="ideas-count">0</span>)
-    </h2>
+    <h2 class="subheading">Предложенные идеи (<span id="ideas-count">0</span>)</h2>
     <div id="ideas-list" style="margin-top:10px;"></div>
   </div>
 </section>
@@ -599,16 +985,14 @@ footer {
 <!-- ── Admin Section ──────────────────────────────────────────────── -->
 <section class="section" id="sec-admin">
   <div class="admin-section">
-    <h2 style="color:var(--green); font-size:16px; margin-bottom:6px;">Админ-панель</h2>
-    <p style="color:var(--fg-muted); font-size:13px; margin-bottom:16px;">
+    <h2 class="section-heading">Админ-панель</h2>
+    <p class="section-lead">
       Доступ через вход с GitHub-аккаунта администратора.
     </p>
     <button class="btn" id="a-load">Загрузить очередь</button>
     <div id="pending-list" style="margin-top:20px;"></div>
 
-    <h2 style="color:var(--green); font-size:14px; margin-top:32px; text-transform:uppercase; letter-spacing:.5px;">
-      🐞 Отчёты об ошибках из приложения (<span id="reports-count">0</span>)
-    </h2>
+    <h2 class="subheading">Отчёты об ошибках из приложения (<span id="reports-count">0</span>)</h2>
     <div style="display:flex;gap:8px;margin:12px 0;">
       <button class="btn btn-sm" id="r-load">Обновить отчёты</button>
     </div>
@@ -623,13 +1007,27 @@ footer {
 
 <!-- ── Footer ─────────────────────────────────────────────────────── -->
 <footer>
-  <div class="footer-links">
-    <a href="https://github.com/Hinderchik" target="_blank">⭐ GitHub: Hinderchik</a>
-    <a href="https://t.me/GodPassTGK" target="_blank">💬 Telegram: @GodPassTGK</a>
-    <a href="https://t.me/XunKal1Dev" target="_blank">🔧 Dev: @XunKal1Dev</a>
-    <a href="https://www.donationalerts.com/r/xunkal1" target="_blank">❤️ Поддержать</a>
+  <div class="footer-inner">
+    <div class="footer-links">
+      <a href="https://github.com/Hinderchik" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>
+        GitHub: Hinderchik
+      </a>
+      <a href="https://t.me/GodPassTGK" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+        Telegram: @GodPassTGK
+      </a>
+      <a href="https://t.me/XunKal1Dev" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        Dev: @XunKal1Dev
+      </a>
+      <a href="https://www.donationalerts.com/r/xunkal1" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+        Поддержать
+      </a>
+    </div>
+    <div class="footer-copy">XunCode © 2026 — мощный редактор кода для Android</div>
   </div>
-  <div class="footer-copy">XunCode © 2026 — мощный редактор кода для Android</div>
 </footer>
 
 <div id="toast" class="toast"></div>
@@ -671,6 +1069,33 @@ function stars(rating) {
   return '★'.repeat(Math.min(r, 5)) + '☆'.repeat(Math.max(0, 5 - r));
 }
 
+// ── Icons & empty states ────────────────────────────────────────────
+const ICONS = {
+  package: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>`,
+  searchX: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="m8.5 8.5 5 5"/><path d="m13.5 8.5-5 5"/></svg>`,
+  inbox: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`,
+  alert: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>`,
+  message: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+  bulb: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>`,
+  lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+  bug: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>`,
+  loader: `<span class="spinner" aria-hidden="true"></span>`
+};
+function emptyState(icon, title, text, compact) {
+  return `<div class="empty${compact ? ' compact' : ''}">
+    <div class="empty-icon">${icon}</div>
+    <div class="empty-title">${title}</div>
+    ${text ? `<div class="empty-text">${text}</div>` : ''}
+  </div>`;
+}
+function pluginIcon(icon) {
+  const val = String(icon == null ? '' : icon).trim();
+  if (/^(https?:\/\/|data:image\/)/i.test(val)) {
+    return `<img src="${esc(val)}" alt="" loading="lazy">`;
+  }
+  return esc(val || '🧩');
+}
+
 let searchTimer = null;
 function debouncedSearch() {
   clearTimeout(searchTimer);
@@ -680,14 +1105,16 @@ function debouncedSearch() {
 // ── Load plugins ────────────────────────────────────────────────────
 async function loadPlugins() {
   const grid = document.getElementById('plugin-grid');
-  grid.innerHTML = '<div class="empty"><div class="empty-icon">⏳</div>Загрузка…</div>';
+  grid.classList.add('is-empty');
+  grid.innerHTML = emptyState(ICONS.loader, 'Загрузка…');
   try {
     const r = await fetch('/api/plugins/list');
     allPlugins = await r.json();
     if (!Array.isArray(allPlugins)) allPlugins = [];
     renderPlugins();
   } catch (e) {
-    grid.innerHTML = '<div class="empty"><div class="empty-icon">❌</div>Не удалось загрузить. Попробуйте позже.</div>';
+    grid.classList.add('is-empty');
+    grid.innerHTML = emptyState(ICONS.alert, 'Не удалось загрузить', 'Проверьте подключение и попробуйте обновить страницу.');
   }
 }
 
@@ -711,19 +1138,23 @@ function renderPlugins() {
   }
 
   // sort
-  if (sort === 'rating') list.sort((a, b) => (b.rating || 0) - (a.ratio || 0) || (b.downloads || 0) - (a.downloads || 0));
+  if (sort === 'rating') list.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.downloads || 0) - (a.downloads || 0));
   else if (sort === 'downloads') list.sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
   else if (sort === 'name') list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
   if (list.length === 0) {
-    grid.innerHTML = `<div class="empty"><div class="empty-icon">📭</div>${q ? 'Ничего не найдено' : 'Плагинов пока нет. <a href="#" onclick="showSection(\'submit\'); return false;" style="color:var(--accent-light)">Будьте первым!</a>'}</div>`;
+    grid.classList.add('is-empty');
+    grid.innerHTML = q
+      ? emptyState(ICONS.searchX, 'Ничего не найдено', 'Попробуйте изменить запрос или выбрать другой фильтр.')
+      : emptyState(ICONS.package, 'Плагинов пока нет', 'Станьте первым автором — <a href="#" onclick="showSection(\'submit\'); return false;">отправьте свой плагин</a>, и он появится в каталоге.');
     return;
   }
+  grid.classList.remove('is-empty');
 
   grid.innerHTML = list.map(p => `
     <div class="plugin-card" onclick="showDetail('${esc(p.id)}')">
       <div class="card-top">
-        <div class="card-icon">${p.icon || '🧩'}</div>
+        <div class="card-icon">${pluginIcon(p.icon)}</div>
         <div class="card-info">
           <h3>${esc(p.name || p.id)}</h3>
           <div class="card-meta">
@@ -761,12 +1192,12 @@ async function showDetail(id) {
   content.innerHTML = `
     <div class="plugin-detail">
       <div class="detail-header">
-        <div class="detail-icon">${plugin.icon || '🧩'}</div>
+        <div class="detail-icon">${pluginIcon(plugin.icon)}</div>
         <div class="detail-info">
           <h1>${esc(plugin.name || plugin.id)}</h1>
           <div class="subtitle">
-            <span>👤 ${esc(plugin.author || 'Unknown')}</span>
-            <span>🏷 v${esc(plugin.version || '1.0.0')}</span>
+            <span>Автор: ${esc(plugin.author || 'Unknown')}</span>
+            <span>Версия: v${esc(plugin.version || '1.0.0')}</span>
             <span class="stars">${stars(plugin.rating)}</span>
             <span>${(plugin.rating || 0).toFixed(1)} (${plugin.reviewsCount || 0} отзывов)</span>
           </div>
@@ -791,7 +1222,7 @@ async function showDetail(id) {
 
       <div class="detail-section">
         <h2>Отзывы (${reviews.length})</h2>
-        ${reviews.length === 0 ? '<div class="empty" style="padding:20px">Пока нет отзывов</div>' : reviews.map(r => `
+        ${reviews.length === 0 ? emptyState(ICONS.message, 'Пока нет отзывов', '', true) : reviews.map(r => `
           <div class="review-item">
             <div class="review-header">
               <span class="author">${esc(r.author || 'Аноним')}</span>
@@ -803,7 +1234,7 @@ async function showDetail(id) {
       </div>
 
       <div class="detail-actions">
-        <button class="btn" onclick="downloadPlugin('${esc(plugin.id)}', '${esc(plugin.githubUrl || '')}')">⬇ Скачать .zip</button>
+        <button class="btn" onclick="downloadPlugin('${esc(plugin.id)}', '${esc(plugin.githubUrl || '')}')">Скачать .zip</button>
         ${plugin.githubUrl ? `<a class="btn btn-outline" href="${esc(plugin.githubUrl)}" target="_blank">GitHub</a>` : ''}
       </div>
     </div>
@@ -873,20 +1304,20 @@ async function loadIdeas() {
   const list = document.getElementById('ideas-list');
   const count = document.getElementById('ideas-count');
   if (!list) return;
-  list.innerHTML = '<div class="empty" style="padding:20px">Загрузка…</div>';
+  list.innerHTML = emptyState(ICONS.loader, 'Загрузка…', '', true);
   try {
     const r = await fetch('/api/ideas/list');
     const ideas = await r.json();
     if (count) count.textContent = Array.isArray(ideas) ? ideas.length : 0;
     if (!Array.isArray(ideas) || ideas.length === 0) {
-      list.innerHTML = '<div class="empty" style="padding:20px">Идей пока нет — будь первым!</div>';
+      list.innerHTML = emptyState(ICONS.bulb, 'Идей пока нет', 'Будьте первым, кто предложит улучшение.', true);
       return;
     }
     const me = getGhUser();
     list.innerHTML = ideas.map(i => `
       <div class="review-item">
         <div class="review-header">
-          <span class="author">💡 ${esc(i.author || 'Аноним')}</span>
+          <span class="author">${esc(i.author || 'Аноним')}</span>
           <span class="date">${esc((i.date || '').slice(0, 10))}</span>
           ${me && me.admin ? `<button class="btn btn-sm btn-danger" onclick="deleteIdea('${esc(i.id)}', this)">✕</button>` : ''}
         </div>
@@ -894,7 +1325,7 @@ async function loadIdeas() {
       </div>
     `).join('');
   } catch (_) {
-    list.innerHTML = '<div class="empty" style="padding:20px">Не удалось загрузить идеи.</div>';
+    list.innerHTML = emptyState(ICONS.alert, 'Не удалось загрузить идеи', 'Попробуйте позже.', true);
   }
 }
 
@@ -952,7 +1383,7 @@ async function deleteIdea(id, btn) {
 document.getElementById('i-submit')?.addEventListener('click', submitIdea);
 
 // ── Reports (bug reports from the app, admin-only) ──────────────────
-const REPORT_CATS = { bug: '🐞 Ошибка', idea: '💡 Идея', other: '📦 Другое' };
+const REPORT_CATS = { bug: 'Ошибка', idea: 'Идея', other: 'Другое' };
 
 async function loadReports() {
   const list = document.getElementById('reports-list');
@@ -966,25 +1397,25 @@ async function loadReports() {
     return;
   }
   if (hint) hint.style.display = 'none';
-  list.innerHTML = '<div class="empty" style="padding:20px">Загрузка…</div>';
+  list.innerHTML = emptyState(ICONS.loader, 'Загрузка…', '', true);
   try {
     const r = await fetch('/api/reports/list', {
       headers: { 'x-gh-token': localStorage.getItem('gh_token') || '' },
     });
     if (!r.ok) {
-      list.innerHTML = '<div class="empty" style="padding:20px">Нет доступа (нужен вход админа).</div>';
+      list.innerHTML = emptyState(ICONS.lock, 'Нет доступа', 'Нужен вход с аккаунта администратора.', true);
       return;
     }
     const reports = await r.json();
     if (count) count.textContent = Array.isArray(reports) ? reports.length : 0;
     if (!Array.isArray(reports) || reports.length === 0) {
-      list.innerHTML = '<div class="empty" style="padding:20px">Отчётов пока нет.</div>';
+      list.innerHTML = emptyState(ICONS.bug, 'Отчётов пока нет', '', true);
       return;
     }
     list.innerHTML = reports.map(rp => `
       <div class="review-item">
         <div class="review-header">
-          <span class="author">${esc(REPORT_CATS[rp.category] || '📦')} ${esc(rp.author || 'Аноним')}${rp.name ? ' · ' + esc(rp.name) : ''}</span>
+          <span class="author">${esc(REPORT_CATS[rp.category] || 'Другое')} · ${esc(rp.author || 'Аноним')}${rp.name ? ' · ' + esc(rp.name) : ''}</span>
           <span class="date">${esc((rp.date || '').slice(0, 10))}</span>
           <button class="btn btn-sm btn-danger" onclick="deleteReport('${esc(rp.id)}', this)">✕</button>
         </div>
@@ -992,7 +1423,7 @@ async function loadReports() {
       </div>
     `).join('');
   } catch (_) {
-    list.innerHTML = '<div class="empty" style="padding:20px">Не удалось загрузить отчёты.</div>';
+    list.innerHTML = emptyState(ICONS.alert, 'Не удалось загрузить отчёты', 'Попробуйте позже.', true);
   }
 }
 
@@ -1024,13 +1455,17 @@ function updateAuthUi() {
   if (!box) return;
   const user = getGhUser();
   if (user && user.login) {
+    const login = String(user.login);
+    const avatar = user.avatar || `https://github.com/${encodeURIComponent(login)}.png?size=64`;
     box.innerHTML = `
-      <img src="${esc(user.avatar || '')}" alt="" style="width:24px;height:24px;border-radius:50%;border:1px solid var(--border)" />
-      <span style="font-size:12px;color:var(--fg-bright)">${esc(user.login)}</span>
+      <div class="auth-user">
+        <img class="avatar" src="${esc(avatar)}" alt="" />
+        <span class="auth-name">${esc(login)}</span>
+      </div>
       <button class="btn btn-outline btn-sm" onclick="ghLogout()">Выйти</button>`;
   } else {
     box.innerHTML =
-      `<button class="btn btn-outline btn-sm" onclick="location.href='/api/auth/start'">Войти через GitHub</button>`;
+      `<button class="btn btn-outline btn-sm auth-login" onclick="location.href='/api/auth/start'"><span class="hide-sm">Войти через GitHub</span><span class="show-sm">Войти</span></button>`;
   }
   if (adminBtn) adminBtn.style.display = user && user.admin ? '' : 'none';
 
@@ -1084,13 +1519,13 @@ document.getElementById('a-load')?.addEventListener('click', async () => {
   const user = getGhUser();
   if (!(user && user.admin)) return toast('Войдите через GitHub-аккаунт администратора', true);
   const list = document.getElementById('pending-list');
-  list.innerHTML = '<div class="empty">Загрузка…</div>';
+  list.innerHTML = emptyState(ICONS.loader, 'Загрузка…', '', true);
   try {
     const r = await fetch('/api/admin/pending', adminAuthOpts());
-    if (r.status === 401) { list.innerHTML = '<div class="empty">Сессия истекла — войдите заново.</div>'; return; }
+    if (r.status === 401) { list.innerHTML = emptyState(ICONS.lock, 'Сессия истекла', 'Войдите заново через GitHub.', true); return; }
     if (!r.ok) throw new Error('failed');
     const items = await r.json();
-    if (!items.length) { list.innerHTML = '<div class="empty">Нет плагинов на модерации.</div>'; return; }
+    if (!items.length) { list.innerHTML = emptyState(ICONS.inbox, 'Нет плагинов на модерации', '', true); return; }
     list.innerHTML = items.map(it => `
       <div class="pending-item">
         <div class="info">
@@ -1106,7 +1541,7 @@ document.getElementById('a-load')?.addEventListener('click', async () => {
       </div>
     `).join('');
   } catch (e) {
-    list.innerHTML = '<div class="empty">Ошибка загрузки.</div>';
+    list.innerHTML = emptyState(ICONS.alert, 'Ошибка загрузки', 'Попробуйте ещё раз.', true);
   }
 });
 
