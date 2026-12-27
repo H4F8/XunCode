@@ -1,0 +1,51 @@
+﻿name: Build XunCode Market Backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'market/**'
+      - '.github/workflows/market.yml'
+  pull_request:
+    paths:
+      - 'market/**'
+      - '.github/workflows/market.yml'
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: market
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            market/target
+          key: market-${{ hashFiles('market/Cargo.toml') }}-${{ hashFiles('market/src/**/*.rs') }}
+          restore-keys: market-
+
+      - name: Test
+        run: cargo test
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Upload marketplace binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: xuncode-market-${{ github.sha }}
+          path: market/target/release/xuncode-market
+          retention-days: 14

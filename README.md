@@ -39,6 +39,12 @@ XunCode is a native, cross-platform code editor that brings a desktop-like editi
 - **Android** — primary target. Minimum SDK 26, recommended Android 10+ (API 29+). Android 13+ support is stabilized through `libaxs.so` and `libproot.so` placed in `jniLibs`.
 - **Linux** — desktop build is supported via Flutter's Linux target. The terminal uses the native system shell instead of proot, and the plugin sandbox works out of the box.
 
+### Marketplace backend (Rust on Vercel)
+- **Rust / axum server** in `market/` — deployed as a single Vercel Function using the official Rust runtime (`vercel_runtime`). The same router serves the marketplace API (`/api/plugins/*`, `/api/admin/*`, `/api/ideas/*`, `/api/reports/*`, `/api/auth/*`) and the embedded web UI (`/`, `/admin`) at <https://xuncode-market.vercel.app>.
+- **Storage** — local JSON files for development, or Upstash Redis REST (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) in production, with gzip/brotli-compatible value encoding.
+- **Auth** — GitHub OAuth sessions and raw GitHub tokens; admin access is granted via `ADMIN_API_KEY` or logins listed in `ADMIN_GITHUB_LOGINS`.
+- Details and deployment: [market/README.md](market/README.md).
+
 ### Smart updates (GitHub Releases)
 XunCode has a self-contained update engine with no backend: everything is driven by the release notes published in the [H4F8 releases](https://github.com/H4F8/XunCode/releases).
 
@@ -109,6 +115,11 @@ flutter build apk --debug --flavor root
 
 # Linux release
 flutter build linux --release
+
+# Marketplace backend (Rust)
+cd market
+cargo test
+cargo run --release
 ```
 
 For the release Android APK you will need a signing keystore. The CI signs release APKs automatically from repository secrets:
@@ -149,7 +160,7 @@ XunCode/
 ├── assets/             # Monaco Editor bundle, languages, plugin examples
 ├── docs/               # Plugin API documentation
 ├── lib/                # Dart/Flutter source code
-├── market/             # Optional Vercel marketplace backend
+├── market/             # Rust marketplace backend (axum on Vercel + Upstash Redis)
 ├── scripts/            # Monaco bundling and build helpers
 ├── .github/workflows/  # GitHub Actions CI
 ├── pubspec.yaml

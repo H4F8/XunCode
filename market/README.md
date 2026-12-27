@@ -1,83 +1,126 @@
-# XunCode Plugin Marketplace
+﻿# XunCode Plugin Marketplace Backend (Rust on Vercel)
 
-Vercel-hosted backend for the in-app marketplace.
+Rust rewrite of the marketplace backend (formerly the Node serverless gateway
+in `market/api/*.js`). One `axum` router runs as a single **Vercel Function**
+through the official Rust runtime (`vercel_runtime` 2.x) and serves both the
+JSON API and the marketplace website.
+
+Deployment URL: <https://xuncode-market.vercel.app>
 
 ## Endpoints
 
-All `/api/<group>/<name>` URLs are served by a single serverless function
-(`api/gateway.js`) that dispatches to handlers in `api/_h/` — this keeps the
-deployment within the Hobby plan limit of 12 functions (only 1 is used).
-Handlers are not exposed directly; `vercel.json` rewrites map every legacy
-URL to the gateway with `?g=<group>&f=<name>`.
+All endpoints keep the exact same paths and payloads used by the XunCode app
+and the web UI:
 
-| Method | Path                       | Purpose                                         |
-|--------|----------------------------|-------------------------------------------------|
-| GET    | `/api/plugins/list`        | All approved plugins, sorted by rating          |
-| GET    | `/api/plugins/info?id=…`   | Single plugin detail                            |
-| GET    | `/api/plugins/reviews?id=…`| Reviews for a plugin (legacy alias)             |
-| GET    | `/api/plugins/review?id=…` | Reviews for a plugin                            |
-| POST   | `/api/plugins/review`      | Add or update a review                          |
-| POST   | `/api/plugins/download`    | Increment download counter (deduped per token)  |
-| POST   | `/api/admin/submit`        | Submit a GitHub repo for moderation             |
-| GET    | `/api/admin/pending`       | List pending submissions (admin key)            |
-| POST   | `/api/admin/approve`       | Approve a pending submission (admin key)        |
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/plugins/list?q=…` | Approved plugins, sorted by rating |
+| GET | `/api/plugins/info?id=…` | Single plugin detail |
+| GET | `/api/plugins/review?id=…` | Reviews for a plugin |
+| GET | `/api/plugins/reviews?id=…` | Alias of `review` (legacy clients) |
+| POST | `/api/plugins/review` | Add or update a review |
+| POST | `/api/plugins/download` | Increment download counter (deduped per token) |
+| POST | `/api/admin/submit` | Submit a GitHub repo for moderation |
+| GET | `/api/admin/pending` | Pending submissions (admin) |
+| POST | `/api/admin/approve` | Approve a pending submission (admin) |
+| POST | `/api/admin/reject` | Reject a pending submission (admin) |
+| GET | `/api/admin/ping` | Health/auth/config + collection sizes |
+| GET | `/api/ideas/list` | Feature ideas (newest first) |
+| POST | `/api/ideas/submit` | Add an idea (GitHub session, 90-day account age, cooldown) |
+| POST | `/api/ideas/delete` | Delete an idea (admin) |
+| POST | `/api/reports/submit` | Bug report from the app (GitHub session, cooldown) |
+| GET/POST | `/api/reports/list` | List bug reports (admin) |
+| POST | `/api/reports/delete` | Delete a bug report (admin) |
+| GET | `/api/auth/start` | Start GitHub OAuth login (website) |
+| GET | `/api/auth/callback` | OAuth callback → signed session in `#auth=…` |
+| POST | `/api/auth/me` | Validate a signed session token |
+| GET | `/health` | Service health (`{"ok":true}`) |
+| GET | `/` , `/admin` | Marketplace website (`public/index.html`, embedded in the binary) |
+
+Admin auth accepts either `x-admin-key` / `adminKey` (matching
+`ADMIN_API_KEY`) or a GitHub session (`x-gh-token` / `ghToken` — signed session
+token or raw GitHub access token) whose login is in `ADMIN_GITHUB_LOGINS`
+(default `H4F8`).
+
+## Vercel deployment
+
+The Vercel project uses **`market/` as its Root Directory** and is connected
+to this GitHub repository, so every push to `main` deploys automatically.
+
+- `vercel.json` rewrites every request to `/api/axum`.
+- `api/axum.rs` is the Vercel Function entrypoint (`[[bin]] name = "axum"` in
+  `Cargo.toml`). It wraps the shared axum router with `VercelLayer`.
+- `src/lib.rs` holds the router, handlers (`src/handlers.rs`), auth
+  (`src/auth.rs`) and storage (`src/store.rs`); `src/main.rs` is a standalone
+  binary for local development or Docker.
+- `public/index.html` and the seed arrays in `data/` are compiled into the
+  binary with `include_str!`, so the function needs no writable filesystem.
+- Production persistence uses **Upstash Redis REST**. Set these environment
+  variables in the Vercel project (Production + Preview):
+
+| Variable | Description |
+|----------|-------------|
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST — enables Redis storage |
+| `UPSTASH_KEY_PREFIX` | Redis key prefix (default `xuncode-market`) |
+| `ADMIN_API_KEY` | Classic admin key |
+| `AUTH_SECRET` | HMAC secret for signed sessions (falls back to `ADMIN_API_KEY`) |
+| `ADMIN_GITHUB_LOGINS` | Comma-separated admin logins (default `H4F8`) |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub OAuth App for website login |
+| `IDEA_COOLDOWN_MIN` | Per-login idea cooldown in minutes (default `10`) |
+| `REPORT_COOLDOWN_MIN` | Per-login report cooldown in minutes (default `3`) |
+
+GitHub OAuth App callback URL:
+`https://xuncode-market.vercel.app/api/auth/callback`.
+
+### Storage
+
+- **Redis mode** (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, used
+  on Vercel): whole collections are stored as single JSON values under
+  `<prefix>:<file>`, gzip-compressed as `gz:<base64>` when smaller.
+  Values written by the old Node backend as `br:<base64>` are decoded
+  transparently. On a Redis miss arrays are seeded from the embedded `data/*.json`.
+- **Local mode** (default when Redis is not configured): collections are
+  JSON files under `MARKET_DATA_DIR` (`plugins.json`, `pending.json`,
+  `ideas.json`, `reports.json`, `reviews/<pluginId>.json`,
+  `downloads/<pluginId>.json`).
 
 ## Local development
 
 ```sh
 cd market
-npx vercel dev
+cargo test
+cargo run --release          # http://localhost:8080, local JSON files in data/
 ```
 
-`vercel dev` mounts `data/` writable, so submit/review/approve can persist
-locally. The `public/index.html` UI is served at `/`.
+Optional variables: `HOST` (default `0.0.0.0`), `PORT` (default `8080`),
+`MARKET_DATA_DIR` (default `data`). Tests and builds also run in GitHub
+Actions (`.github/workflows/market.yml`).
 
-## Production storage
+## Docker (optional self-hosting)
 
-Vercel functions have a read-only filesystem on production deployments,
-so writes from `submit` / `review` / `approve` would be lost. The simplest
-durable backend: commit changes back to the repo through the GitHub API.
-
-Set the following env vars on the Vercel project:
-
-| Var                   | What                                             |
-|-----------------------|--------------------------------------------------|
-| `ADMIN_API_KEY`       | Required by `approve.js`                         |
-| `GH_TOKEN`            | (Optional) Personal access token w/ `repo`       |
-| `GH_REPO`             | (Optional) `owner/repo` to commit data back to   |
-| `GITHUB_CLIENT_ID`    | OAuth App client id — enables "Sign in with GitHub" |
-| `GITHUB_CLIENT_SECRET`| OAuth App client secret                          |
-| `AUTH_SECRET`         | HMAC secret for session tokens (falls back to `ADMIN_API_KEY`) |
-| `ADMIN_GITHUB_LOGINS` | Comma-separated GitHub logins with admin rights (default `H4F8`) |
-
-### GitHub login setup
-
-1. GitHub → Settings → Developer settings → OAuth Apps → **New OAuth App**.
-2. Homepage URL: `https://xuncode-market.vercel.app`
-3. Authorization callback URL: `https://xuncode-market.vercel.app/api/auth/callback`
-4. Copy the client id / secret into the Vercel env vars above and redeploy.
-
-After signing in, the header shows your avatar; users whose login is listed in
-`ADMIN_GITHUB_LOGINS` get the **Админ** tab and can approve/reject submissions
-without typing the API key. The classic key flow keeps working.
-
-If `GH_TOKEN` and `GH_REPO` are present, you can extend the write path in
-`review.js` / `submit.js` / `approve.js` to call `PUT /repos/.../contents/...`
-instead of `fs.writeFileSync`.
+```sh
+cd market
+docker build -t xuncode-market .
+docker run -p 8080:8080 \
+  -e ADMIN_API_KEY=secret \
+  -e GITHUB_CLIENT_ID=... -e GITHUB_CLIENT_SECRET=... \
+  -e UPSTASH_REDIS_REST_URL=... -e UPSTASH_REDIS_REST_TOKEN=... \
+  xuncode-market
+```
 
 ## Data layout
 
 ```
 data/
-├── plugins.json        # Approved plugins (array)
-├── pending.json        # Submissions awaiting review (array)
-├── downloads/
-│   └── <pluginId>.json # List of userTokens that already counted (dedupe)
-└── reviews/
-    └── <pluginId>.json # Reviews for a single plugin
+├── plugins.json            # Approved plugins (array)
+├── pending.json            # Submissions awaiting review (array)
+├── ideas.json              # Feature ideas (array)
+├── reports.json            # Bug reports (array)
+├── downloads/<pluginId>.json
+└── reviews/<pluginId>.json
 ```
 
-Each entry in `plugins.json` looks like:
+Example plugin entry:
 
 ```json
 {
@@ -95,17 +138,10 @@ Each entry in `plugins.json` looks like:
 }
 ```
 
-## Admin web UI
+## Web UI
 
-`public/index.html` ships with three tabs:
-
-- **Browse** — public list of approved plugins (rendered with stars).
-- **Submit** — just the plugin name + GitHub repo URL; the server derives the
-  id, author and metadata from `plugin.json` in the repo, then queues it for
-  moderation.
-- **Ideas** — anyone can leave feature ideas; stored via `/api/ideas/*`.
-- **Admin** — visible to GitHub admins (`ADMIN_GITHUB_LOGINS`) or paste your
-  `ADMIN_API_KEY`, get the list of pending submissions, hit Approve.
+`public/index.html` ships with **Browse**, **Submit**, **Ideas** and
+**Admin** tabs and is served directly by the Rust function.
 
 ## Links
 
