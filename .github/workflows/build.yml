@@ -54,7 +54,7 @@ jobs:
       - name: Build and test Rust mobile core
         run: |
           cargo test --manifest-path mobile_core/Cargo.toml
-          cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release --manifest-path mobile_core/Cargo.toml
+          (cd mobile_core && cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs build --release)
           ls -lh android/app/src/main/jniLibs/arm64-v8a/libxuncode_core.so
           file android/app/src/main/jniLibs/arm64-v8a/libxuncode_core.so
 
