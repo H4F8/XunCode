@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class SearchResult {
   final String path;
@@ -191,6 +192,31 @@ class FileService {
 
   static Future<String?> importFolder() async {
     return FilePicker.platform.getDirectoryPath();
+  }
+
+  static const _importedFoldersKey = 'projects.imported_folders';
+
+  /// Папки, выбранные пользователем через файловый менеджер (для Git-синка
+  /// и быстрого доступа).
+  static Future<List<String>> listImportedFolders() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList(_importedFoldersKey);
+      return raw ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<void> rememberImportedFolder(String path) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = List<String>.from(prefs.getStringList(_importedFoldersKey) ?? const []);
+      list.remove(path);
+      list.insert(0, path);
+      if (list.length > 10) list.removeRange(10, list.length);
+      await prefs.setStringList(_importedFoldersKey, list);
+    } catch (_) {}
   }
 
   static Future<void> saveFile(String path, String content) async {

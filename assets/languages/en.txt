@@ -98,6 +98,7 @@ home.import=Open file…
 settings.section.completion=Code Completion
 settings.section.language=Language
 settings.section.sync=Sync
+settings.section.network=Network
 settings.section.plugins=Plugins
 settings.section.storage=Storage
 settings.section.developer=Developer
@@ -115,6 +116,12 @@ update.current=(you have {version})
 update.check_failed=Failed to check for updates. Check your connection.
 update.up_to_date=You are running the latest version of XunCode
 update.error_launch=Could not open the update link
+update.downloading=Downloading update…
+update.download_failed=Download failed
+update.permission_title=Installation permission required
+update.permission_hint=Allow XunCode to install apps from unknown sources, then return and tap “Open settings” again to continue.
+update.open_settings=Open settings
+update.open_browser=Download in browser
 settings.updates=Software Update
 settings.updates_subtitle=Check for a new version of XunCode
 
@@ -151,7 +158,8 @@ settings.github.signin=Sign in with GitHub
 settings.github.signin_subtitle=Sync settings and projects across devices
 settings.github.signed_in_subtitle=Connected to GitHub
 settings.github.signout=Sign out
-settings.github.repo_sync_soon=Repo sync coming soon — token stored securely.
+settings.github.repo_sync=Git repository sync
+settings.github.repo_sync_subtitle=Clone, pull and push a GitHub repository from the app
 
 # Plugins
 settings.plugins.installed=Installed Plugins
@@ -160,6 +168,51 @@ settings.plugins.docs=Plugin documentation
 settings.plugins.docs_subtitle=Plugin API reference (RU / EN)
 
 # Network
+settings.network.proxy=Proxy
+proxy.title=Proxy
+proxy.enabled=Use proxy
+proxy.type=Proxy type
+proxy.host=Host
+proxy.port=Port
+proxy.username=Username (optional)
+proxy.password=Password (optional)
+proxy.hint_http=HTTP/HTTPS proxy (CONNECT tunnel). Applies to the marketplace, updates, plugin installs, runtime downloads and plugin HTTP requests.
+proxy.hint_socks=SOCKS5 proxy (with optional username/password). DNS names are resolved on the proxy side.
+proxy.saved=Proxy settings saved
+proxy.invalid_host=Enter proxy host
+proxy.invalid_port=Enter a port from 1 to 65535
+proxy.test=Test connection
+proxy.test_ok=Connection through proxy works
+proxy.test_failed=Proxy connection failed
+proxy.disabled=Direct connection
+
+# Git sync
+git.title=Git sync
+git.signin_required=Sign in with GitHub in Settings → Sync to sync repositories.
+git.section.repo=Repository
+git.repo=GitHub repository
+git.repo_hint=owner/repo or https://github.com/owner/repo
+git.branch=Branch (optional)
+git.branch_hint=Default branch
+git.project_folder=Local project folder
+git.choose_project=Choose project folder
+git.pick_other=Choose another folder…
+git.commit_message=Commit message
+git.check=Compare
+git.pull=Download
+git.push=Upload
+git.pulling=Downloading from GitHub…
+git.pushing=Uploading to GitHub…
+git.pull_done=Repository downloaded
+git.push_done=Changes pushed ({sha})
+git.up_to_date=Everything is up to date
+git.need_repo_and_folder=Specify a repository and a local folder
+git.section.status=Changes
+git.remote_empty=Repository is empty
+git.status_summary=Added: {added} · Modified: {modified} · Deleted: {deleted} · Unchanged: {unchanged}
+git.added=Added
+git.modified=Modified
+git.deleted=Deleted
 
 # Storage
 settings.storage.projects_folder=Projects folder
@@ -256,3 +309,6 @@ feedback.copy_review=Copy review text
 feedback.link_copied=App link copied
 home.dev_banner_title=Early development stage
 home.dev_banner_text=The app is under active development: bugs and instability are possible.
+
+# User Agreement text (Markdown, \n = newline)
+legal.text=## 1. General provisions\n\n**1.1.** This User Agreement (the "Agreement") governs the use of the **XunCode** application (the "Application"), a code editor for mobile and desktop platforms, and defines the rights and obligations of the User and the Rights Holder.\n\n**1.2.** By using the Application, the User accepts this Agreement in full. If the User disagrees with these terms, they must stop using the Application.\n\n**1.3.** Rights Holder of the Application: XunKal1 (H4F8) — https://github.com/H4F8\n\n## 2. License and open source\n\n**2.1.** The Application is distributed freely as open-source software under the **Apache License 2.0**.\n\n**2.2.** The User may use, study, modify and distribute the Application under the terms of Apache-2.0. The full license text is available in the repository (LICENSE file).\n\n**2.3.** This Agreement does not replace Apache-2.0 but supplements it regarding practical use of the Application.\n\n## 3. Rules of use\n\n**3.1.** The Application is intended for writing, editing and executing program code, working with project files and the terminal.\n\n**3.2.** The User uses the Application solely for purposes permitted by the laws of their country.\n\n**3.3.** It is prohibited to use the Application to create, distribute or execute malicious software, infringe third-party rights or perform unlawful actions.\n\n**3.4.** All responsibility for any code written, modified or executed by the User, and for commands run by the User, lies solely with the User.\n\n## 4. Terminal and user-space Linux environment\n\n**4.1.** The Application includes a terminal and an optional Alpine Linux user-space environment based on proot, running without root access.\n\n**4.2.** All commands executed in the terminal (including via plugins) are executed on behalf of the User. The Rights Holder does not control their content.\n\n**4.3.** The cache-cleanup function deletes user-environment files. Before using it, the User must back up important project data.\n\n## 5. Third-party plugins\n\n**5.1.** The Application allows installing plugins from external sources (GitHub repositories, marketplace). Plugins are created by third parties and are not part of the Application.\n\n**5.2.** Despite sandboxing, the Rights Holder does not guarantee the correctness or safety of third-party plugins. Installing and using plugins is done at the User's own risk.\n\n**5.3.** Claims regarding third-party plugins should be directed to their authors.\n\n## 6. User data and backups\n\n**6.1.** Project files are created, stored and modified locally on the User's device.\n\n**6.2.** The User is solely responsible for backing up important data. The Rights Holder is not liable for loss of files, data or source code due to any circumstances, including Application failures, User actions, third-party plugins or environment updates.\n\n## 7. Privacy\n\n**7.1.** The Application does not collect, store or transmit the User's personal data. The Application contains no ads or trackers.\n\n**7.2.** Network requests are made exclusively to GitHub services (update checks, plugin downloads) and to development-environment addresses specified by the User.\n\n**7.3.** Application settings are stored locally on the User's device.\n\n## 8. Updates\n\n**8.1.** The Application checks for updates via the official GitHub repository of the Rights Holder.\n\n**8.2.** Regular updates are voluntary. Critical security updates may block the Application until installed — this protects the User's data and device.\n\n## 9. Disclaimer of warranties\n\n**9.1.** The Application is provided "AS IS". The Rights Holder makes no warranties, express or implied, including fitness for a particular purpose and non-infringement.\n\n**9.2.** The Rights Holder does not guarantee uninterrupted or error-free operation of the Application.\n\n## 10. Limitation of liability\n\n**10.1.** The Rights Holder is not liable for any direct or indirect damages, including lost profits, loss of data or loss of revenue resulting from the use or inability to use the Application.\n\n**10.2.** The Rights Holder's liability is limited to the amount actually paid by the User for the Application (USD 0, as the Application is free).\n\n## 11. Changes to the terms\n\n**11.1.** The Rights Holder may modify this Agreement. The current version is published in the Application and/or in the official GitHub repository.\n\n**11.2.** Continued use of the Application after publication of changes constitutes acceptance of the new version.\n\n*Effective as of August 21, 2026.*

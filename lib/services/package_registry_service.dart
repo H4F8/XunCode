@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/language.dart';
+import 'http_client.dart';
 import 'language_install_service.dart';
 
 /// Один результат поиска по реестру пакетов.
@@ -33,6 +34,15 @@ class PackageRegistryService {
   static final PackageRegistryService instance = PackageRegistryService._();
 
   static const _timeout = Duration(seconds: 12);
+
+  Future<http.Response> _get(Uri url, {Map<String, String>? headers}) async {
+    final client = AppHttp.client();
+    try {
+      return await client.get(url, headers: headers).timeout(_timeout);
+    } finally {
+      client.close();
+    }
+  }
 
   Future<List<PackageHit>> search(Language language, String query) async {
     final q = query.trim();
@@ -67,7 +77,7 @@ class PackageRegistryService {
     // /pypi/<name>/json для точного попадания и /simple/ для подсказок.
     final base = (registry ?? 'https://pypi.org/pypi/').replaceAll(RegExp(r'/?$'), '/');
     final url = Uri.parse('${base}${Uri.encodeComponent(q)}/json');
-    final r = await http.get(url).timeout(_timeout);
+    final r = await _get(url);
     if (r.statusCode != 200) return const [];
     final data = jsonDecode(r.body);
     if (data is! Map) return const [];
@@ -91,7 +101,7 @@ class PackageRegistryService {
     var base = registry ?? 'https://registry.npmjs.org/';
     if (!base.endsWith('/')) base = '$base/';
     final url = Uri.parse('${base}-/v1/search?text=${Uri.encodeQueryComponent(q)}&size=20');
-    final r = await http.get(url).timeout(_timeout);
+    final r = await _get(url);
     if (r.statusCode != 200) return const [];
     final data = jsonDecode(r.body);
     if (data is! Map) return const [];
@@ -120,7 +130,7 @@ class PackageRegistryService {
     var base = registry ?? 'https://crates.io/api/v1/';
     if (!base.endsWith('/')) base = '$base/';
     final url = Uri.parse('${base}crates?q=${Uri.encodeQueryComponent(q)}&per_page=20');
-    final r = await http.get(url, headers: {'User-Agent': 'XunCode/1.0'}).timeout(_timeout);
+    final r = await _get(url, headers: {'User-Agent': 'XunCode/1.0'});
     if (r.statusCode != 200) return const [];
     final data = jsonDecode(r.body);
     if (data is! Map) return const [];
@@ -148,7 +158,7 @@ class PackageRegistryService {
     var base = registry ?? 'https://rubygems.org/api/v1/';
     if (!base.endsWith('/')) base = '$base/';
     final url = Uri.parse('${base}search.json?query=${Uri.encodeQueryComponent(q)}');
-    final r = await http.get(url).timeout(_timeout);
+    final r = await _get(url);
     if (r.statusCode != 200) return const [];
     final data = jsonDecode(r.body);
     if (data is! List) return const [];
@@ -169,7 +179,7 @@ class PackageRegistryService {
     // Пытаемся достать прямо страницу — если это JSON, показываем raw-name.
     final url = Uri.parse('${registry.endsWith('/') ? registry : '$registry/'}$q');
     try {
-      final r = await http.get(url).timeout(_timeout);
+      final r = await _get(url);
       if (r.statusCode == 200) {
         return [
           PackageHit(

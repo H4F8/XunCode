@@ -8,6 +8,7 @@ import '../models/update_model.dart';
 import '../services/language_service.dart';
 import '../services/update_service.dart';
 import 'markdown_text.dart';
+import 'update_progress_dialog.dart';
 
 /// Диалог «Доступна новая версия!» для мягкого обновления.
 ///
@@ -32,24 +33,16 @@ class UpdateDialog extends StatelessWidget {
   Future<void> _update(BuildContext context) async {
     final navigator = Navigator.of(context);
     final lang = LanguageService.of(context, listen: false);
-    var launched = false;
-    try {
-      if (result.platform == InstallPlatform.rustore) {
+    final release = result.latest;
+    if (release == null) return;
+
+    if (result.platform == InstallPlatform.rustore) {
+      try {
         const channel = MethodChannel('com.xunkal1.xuncode/update');
         final ok = await channel.invokeMethod<bool>('openRustoreAppPage');
         if (ok != true) throw Exception('RuStore not available');
-      } else {
-        final release = result.latest!;
-        var url = release.downloadUrlFor(result.platform);
-        if (url.isEmpty) url = release.htmlUrl;
-        final uri = Uri.parse(url);
-        if (!await canLaunchUrl(uri)) throw Exception('cannot launch $url');
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
-      launched = true;
-    } catch (_) {
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      if (!launched) {
+      } catch (_) {
+        final messenger = ScaffoldMessenger.maybeOf(context);
         navigator.pop();
         messenger?.showSnackBar(SnackBar(
           content: Text(lang.tr('update.error_launch')),
@@ -57,6 +50,37 @@ class UpdateDialog extends StatelessWidget {
         ));
         return;
       }
+      await context.read<UpdateModel>().dismissSoft();
+      if (navigator.canPop()) navigator.pop();
+      return;
+    }
+
+    // GitHub-сборка: скачиваем APK прямо в приложении и запускаем установщик.
+    final apk = release.apkAsset;
+    if (apk != null) {
+      final hostContext = navigator.context;
+      if (navigator.canPop()) navigator.pop();
+      await context.read<UpdateModel>().dismissSoft();
+      if (!hostContext.mounted) return;
+      await UpdateProgressDialog.show(hostContext, release: release);
+      return;
+    }
+
+    // APK-ассета нет — открываем страницу релиза в браузере.
+    try {
+      var url = release.downloadUrlFor(result.platform);
+      if (url.isEmpty) url = release.htmlUrl;
+      final uri = Uri.parse(url);
+      if (!await canLaunchUrl(uri)) throw Exception('cannot launch $url');
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      navigator.pop();
+      messenger?.showSnackBar(SnackBar(
+        content: Text(lang.tr('update.error_launch')),
+        backgroundColor: VscodeTheme.red,
+      ));
+      return;
     }
     await context.read<UpdateModel>().dismissSoft();
     if (navigator.canPop()) navigator.pop();

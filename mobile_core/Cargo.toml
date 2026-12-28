@@ -1,0 +1,21 @@
+[package]
+name = "xuncode_core"
+version = "0.1.0"
+edition = "2021"
+description = "Native Rust terminal/PTY core for XunCode Android"
+license = "Apache-2.0"
+
+[lib]
+name = "xuncode_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+libc = "0.2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

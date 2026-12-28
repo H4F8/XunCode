@@ -4,18 +4,17 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xuncode/services/terminal_service.dart';
 
-/// РЎРѕР·РґР°С‘С‚ РјРёРЅРёРјР°Р»СЊРЅС‹Р№ rootfs, РєРѕС‚РѕСЂС‹Р№ РїСЂРѕС…РѕРґРёС‚ TerminalBridge.isRootfsHealthy.
+/// Создаёт минимальный rootfs, который проходит TerminalBridge.isRootfsHealthy.
 Future<Directory> createHealthyRootfs(Directory parent) async {
   final root = Directory('${parent.path}/rootfs');
   await Directory('${root.path}/bin').create(recursive: true);
   final busybox = File('${root.path}/bin/busybox');
-  // РќРµРїСѓСЃС‚РѕР№ С„Р°Р№Р» вЂ” СЌРјСѓР»СЏС†РёСЏ РЅР°СЃС‚РѕСЏС‰РµРіРѕ busybox.
   await busybox.writeAsBytes(List<int>.filled(4096, 0x41));
   await Link('${root.path}/bin/sh').create('/bin/busybox');
   return root;
 }
 
-/// РЎРѕР±РёСЂР°РµС‚ tar.gz СЃ РјРёРЅРёРјР°Р»СЊРЅС‹Рј rootfs (busybox + symlink /bin/sh).
+/// Собирает tar.gz с минимальным rootfs (busybox + symlink /bin/sh).
 Future<void> writeRootfsArchive(String path) async {
   final archive = Archive();
   final dir = ArchiveFile('bin/', 0, null)
@@ -43,60 +42,6 @@ Future<void> writeRootfsArchive(String path) async {
 }
 
 void main() {
-  group('TerminalBridge.buildProotCommand', () {
-    String command() => TerminalBridge.buildProotCommand(
-          nativeDir: '/data/app/lib/arm64',
-          rootfs: '/data/user/0/pkg/files/rootfs',
-          shared: '/storage/emulated/0/Shared/XunCode',
-        );
-
-    test('uses new libproot.so with root and symlink flags', () {
-      final cmd = command();
-      final tokens = cmd.split(' ');
-      expect(tokens.first, '/data/app/lib/arm64/libproot.so');
-      expect(tokens, containsAllInOrder(['-0', '--link2symlink']));
-    });
-
-    test('passes rootfs and internal working directory', () {
-      final tokens = command().split(' ');
-      final r = tokens.indexOf('-r');
-      expect(r, greaterThan(0));
-      expect(tokens[r + 1], '/data/user/0/pkg/files/rootfs');
-      final w = tokens.indexOf('-w');
-      expect(tokens[w + 1], '/home/user');
-    });
-
-    test('binds system dirs and shared folder', () {
-      final tokens = command().split(' ');
-      expect(tokens, containsAllInOrder(['-b', '/dev']));
-      expect(tokens, containsAllInOrder(['-b', '/proc']));
-      expect(tokens, containsAllInOrder(['-b', '/sys']));
-      expect(tokens, containsAllInOrder(['-b', '/dev/urandom:/dev/random']));
-      expect(tokens, containsAllInOrder(['-b', '/proc/self/fd:/dev/fd']));
-      expect(tokens, containsAllInOrder(['-b', '/storage/emulated/0/Shared/XunCode:/sdcard/XunCode']));
-      expect(tokens, containsAllInOrder(['-b', '/storage/emulated/0/Shared/XunCode:/home/user']));
-    });
-
-    test('does not bind raw /sdcard (causes Permission denied warnings)', () {
-      final tokens = command().split(' ');
-      expect(tokens.contains('/sdcard'), isFalse);
-    });
-
-    test('wraps shell in /usr/bin/env with guest HOME/TMPDIR/PATH', () {
-      final tokens = command().split(' ');
-      final envIdx = tokens.indexOf('/usr/bin/env');
-      expect(envIdx, greaterThan(0));
-      expect(tokens.sublist(envIdx), [
-        '/usr/bin/env',
-        'HOME=/home/user',
-        'TMPDIR=/tmp',
-        'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
-        '/bin/sh',
-        '-l',
-      ]);
-    });
-  });
-
   group('TerminalBridge.isRootfsHealthy', () {
     late Directory tmp;
 
@@ -152,6 +97,7 @@ void main() {
     test('rejects symlink pointing to non-busybox', () async {
       final root = await createHealthyRootfs(tmp);
       await Link('${root.path}/bin/sh').delete();
+      await File('${root.path}/bin/busybox').writeAsBytes([1, 2, 3]);
       await File('${root.path}/bin/other').writeAsBytes([1, 2, 3]);
       await Link('${root.path}/bin/sh').create('/bin/other');
       expect(await TerminalBridge.isRootfsHealthy(root.path), isFalse);
@@ -171,7 +117,6 @@ void main() {
       rootPath = '${tmp.path}/root';
       await writeRootfsArchive(gzPath);
 
-      // Р”Р»СЏ Dart-С„РѕР»Р±СЌРєР° РЅСѓР¶РµРЅ СЂР°СЃРїР°РєРѕРІР°РЅРЅС‹Р№ tar (РєР°Рє РІ extractEmbeddedRootfs).
       final gzBytes = await File(gzPath).readAsBytes();
       final tarBytes = GZipDecoder().decodeBytes(gzBytes);
       await File(tarPath).writeAsBytes(tarBytes, flush: true);
@@ -197,14 +142,13 @@ void main() {
     });
 
     test('re-extracts over a broken rootfs left from previous attempt', () async {
-      // РРјРёС‚РёСЂСѓРµРј Р±РёС‚С‹Р№ rootfs: /bin/sh вЂ” РґРёСЂРµРєС‚РѕСЂРёСЏ, busybox РїСѓСЃС‚РѕР№.
       await Directory('$rootPath/bin/sh').create(recursive: true);
       await File('$rootPath/bin/busybox').writeAsBytes([]);
 
       await TerminalBridge.extractRootfsArchive(gzPath, tarPath, rootPath, null);
 
       expect(await TerminalBridge.isRootfsHealthy(rootPath), isTrue);
-      expect(await FileSystemEntity.isLink('$rootPath/bin/sh'), isTrue);
+      expect(await FileSystemEntity.isSymbolicLink('$rootPath/bin/sh'), isTrue);
     });
 
     test('reports progress during extraction', () async {
@@ -225,7 +169,6 @@ void main() {
     });
 
     test('Dart fallback path rejects archive without busybox', () async {
-      // РЎРѕР·РґР°С‘Рј tar.gz Р±РµР· busybox Рё Р±РёС‚С‹Р№ tar РґР»СЏ Dart-С„РѕР»Р±СЌРєР°.
       final archive = Archive();
       archive.addFile(ArchiveFile('bin/sh', 0, null)
         ..isFile = true

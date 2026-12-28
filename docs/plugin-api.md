@@ -245,7 +245,7 @@ const config = JSON.parse(ctx.storage.get('config') || '{}');
 
 ## ctx.http
 
-Make HTTP requests from your plugin. All requests automatically route through Tor SOCKS5 proxy when the user has Tor enabled in settings.
+Make HTTP requests from your plugin. All requests automatically use the proxy configured by the user in Settings → Network → Proxy (HTTP/HTTPS or SOCKS5).
 
 ### `ctx.http.get(url: string, headers?: object) → Promise<string>`
 ### `ctx.http.post(url: string, body: string, headers?: object) → Promise<string>`
@@ -582,7 +582,7 @@ Plugins run inside the Monaco WebView sandbox. The following are **not available
 |---|---|
 | `require()` / `import` | No Node.js, no module system |
 | `fs`, `path`, `os` | No filesystem access |
-| `fetch()` directly | Use `ctx.http` instead (Tor-aware) |
+| `fetch()` directly | Use `ctx.http` instead (proxy-aware) |
 | DOM manipulation outside editor | Sandboxed WebView |
 | Native Android APIs | Use the Flutter bridge via `ctx.http` |
 | `localStorage` directly | Use `ctx.storage` (scoped to plugin) |
@@ -613,4 +613,4 @@ Plugins run inside the Monaco WebView sandbox. The following are **not available
 - `ctx.ui`: showMessage, showError, addStatusBarItem
 - `ctx.hooks`: onFileSave, onFileOpen, onEditorReady
 - `ctx.storage`: get, set, remove
-- `ctx.http`: get, post (Tor-aware)
+- `ctx.http`: get, post (proxy-aware)

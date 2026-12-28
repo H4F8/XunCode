@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/language.dart';
 import 'file_service.dart';
+import 'http_client.dart';
 
 typedef ProgressCb = void Function(double progress, String stage);
 
@@ -119,7 +120,7 @@ class LanguageInstallService extends ChangeNotifier {
     await _silent(() => File(archivePath).delete());
 
     onProgress?.call(0, 'Resolving');
-    final dio = Dio();
+    final dio = AppHttp.dio();
     try {
       await dio.download(
         lang.url,

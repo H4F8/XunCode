@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:io' show exit;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +8,7 @@ import '../app/theme.dart';
 import '../services/language_service.dart';
 import '../services/update_service.dart';
 import '../widgets/markdown_text.dart';
+import '../widgets/update_progress_dialog.dart';
 
 /// Экран тотальной блокировки (Hard Update).
 ///
@@ -30,6 +31,11 @@ class HardUpdateScreen extends StatelessWidget {
         return;
       }
       final release = result.latest;
+      if (release != null && release.apkAsset != null) {
+        if (!context.mounted) return;
+        await UpdateProgressDialog.show(context, release: release);
+        return;
+      }
       var url = release == null ? '' : release.downloadUrlFor(result.platform);
       if (url.isEmpty && release != null) url = release.htmlUrl;
       if (url.isEmpty) throw Exception('no download url');

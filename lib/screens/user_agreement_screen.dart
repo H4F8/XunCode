@@ -29,7 +29,13 @@ class UserAgreementScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lang = LanguageService.of(context);
-    final isRu = lang.code == 'ru';
+    // Текст соглашения берётся из языкового пакета (legal.text), если он
+    // есть. Пакет без перевода (например, фанатский .txt) автоматически
+    // получит встроенный английский текст.
+    final agreement = lang.tr('legal.text', fallback: '');
+    final bodyText = agreement.isNotEmpty
+        ? agreement
+        : (lang.locale.languageCode == 'ru' ? _textRu : _textEn);
     return Scaffold(
       backgroundColor: VscodeTheme.bg,
       appBar: AppBar(
@@ -59,7 +65,7 @@ class UserAgreementScreen extends StatelessWidget {
                       border: Border.all(color: VscodeTheme.border),
                     ),
                     child: MarkdownText(
-                      isRu ? _textRu : _textEn,
+                      bodyText,
                       baseFontSize: 13,
                     ),
                   ),

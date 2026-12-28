@@ -20,7 +20,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen>
   String _query = '';
   String? _selectedTag;
   String _sortBy = 'popular'; // popular | rating | recent | name
-  String _platformFilter = 'android'; // all | android | desktop
+  String _platformFilter = 'android'; // all | android
   final _searchCtrl = TextEditingController();
   late final AnimationController _fadeCtrl;
 
@@ -33,7 +33,6 @@ class _MarketplaceScreenState extends State<MarketplaceScreen>
 
   static const _platformOptions = [
     ('android', 'Android'),
-    ('desktop', 'Desktop'),
     ('all', 'All'),
   ];
 

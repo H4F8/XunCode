@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 
 import 'github_oauth_service.dart';
+import 'http_client.dart';
 
 /// Отправка сообщений о проблемах напрямую разработчику через
 /// Telegram Bot API — бесплатно, без своего сервера.
@@ -50,7 +51,7 @@ class FeedbackService {
       return (ok: false, error: 'auth', retryAfterMin: 0);
     }
     try {
-      final res = await Dio().post<Map<String, dynamic>>(
+      final res = await AppHttp.dio().post<Map<String, dynamic>>(
         '$_apiBase/api/reports/submit',
         data: jsonEncode({'category': category, 'text': text}),
         options: Options(headers: {
@@ -92,7 +93,7 @@ class FeedbackService {
     ].join('\n');
     final message = '$category\n\n$text\n\n---\n$diagnostics';
     try {
-      final res = await Dio().post<Map<String, dynamic>>(
+      final res = await AppHttp.dio().post<Map<String, dynamic>>(
         'https://api.telegram.org/bot$_botToken/sendMessage',
         data: jsonEncode({
           'chat_id': _chatId,

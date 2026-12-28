@@ -7,6 +7,7 @@ import 'models/settings_model.dart';
 import 'models/update_model.dart';
 import 'screens/hard_update_screen.dart';
 import 'services/file_service.dart';
+import 'services/http_client.dart';
 import 'services/language_install_service.dart';
 import 'services/language_service.dart';
 import 'services/settings_service.dart';
@@ -19,6 +20,11 @@ void main() async {
   await FileService.ensureLayout();
   final settings = SettingsService.instance;
   await settings.init();
+  await ProxySettings.init();
+  // Если настроен SOCKS5 — поднимаем локальный HTTP-релей для прокси.
+  try {
+    await AppHttp.prepare();
+  } catch (_) {}
   final language = LanguageService(settings);
   await language.init();
   final installer = LanguageInstallService.instance;

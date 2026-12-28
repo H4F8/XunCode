@@ -43,6 +43,21 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Build and test Rust mobile core
+        run: |
+          cargo test --manifest-path mobile_core/Cargo.toml
+          cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release --manifest-path mobile_core/Cargo.toml
+          ls -lh android/app/src/main/jniLibs/arm64-v8a/libxuncode_core.so
+          file android/app/src/main/jniLibs/arm64-v8a/libxuncode_core.so
+
       - name: Cache Gradle
         uses: actions/cache@v4
         with:
@@ -63,21 +78,6 @@ jobs:
             exit 1
           fi
           file android/app/src/main/jniLibs/arm64-v8a/libproot.so
-
-      - name: Verify AXS binary exists
-        run: |
-          if [ ! -f "assets/axs/axs" ]; then
-            echo "AXS binary not found in assets, downloading..."
-            mkdir -p assets/axs
-            curl -L -o assets/axs/axs https://github.com/bajrangCoder/acodex_server/releases/latest/download/axs-musl-android-arm64
-            chmod +x assets/axs/axs
-          fi
-          if [ ! -f "android/app/src/main/jniLibs/arm64-v8a/libaxs.so" ]; then
-            mkdir -p android/app/src/main/jniLibs/arm64-v8a
-            cp assets/axs/axs android/app/src/main/jniLibs/arm64-v8a/libaxs.so
-          fi
-          file assets/axs/axs
-          echo "AXS binary ready"
 
       - name: Bundle Alpine rootfs into APK assets
         run: |

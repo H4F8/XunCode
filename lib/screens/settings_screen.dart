@@ -10,6 +10,7 @@ import '../models/settings_model.dart';
 import '../models/update_model.dart';
 import '../services/file_service.dart';
 import '../services/github_oauth_service.dart';
+import '../services/http_client.dart';
 import '../services/language_service.dart';
 import '../services/platform_info.dart';
 import '../services/plugin_runtime.dart';
@@ -19,11 +20,13 @@ import '../services/update_service.dart';
 import '../widgets/report_problem_sheet.dart';
 import '../widgets/update_dialog.dart';
 import 'about_screen.dart';
+import 'git_sync_screen.dart';
 import 'github_signin_screen.dart';
 import 'hard_update_screen.dart';
 import 'installed_plugins_screen.dart';
 import 'languages_screen.dart';
 import 'plugin_docs_screen.dart';
+import 'proxy_settings_screen.dart';
 import 'user_agreement_screen.dart';
 
 const _editorThemes = <String, String>{
@@ -61,6 +64,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadGithub();
     _loadStorage();
     _loadAppVersion();
+    _loadProxy();
+  }
+
+  Future<void> _loadProxy() async {
+    await ProxySettings.ensureLoaded();
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  String _proxySummary(LanguageService lang) {
+    final p = ProxySettings.current;
+    if (!p.usable) return lang.tr('proxy.disabled');
+    final scheme = p.type == ProxyType.socks5 ? 'SOCKS5' : 'HTTP';
+    return '$scheme · ${p.host}:${p.port}';
   }
 
   Future<void> _loadAppVersion() async {
@@ -266,6 +283,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _section(lang.tr('settings.section.sync')),
           _buildGithubSync(lang),
 
+          _section(lang.tr('settings.section.network')),
+          ListTile(
+            tileColor: VscodeTheme.bgSidebar,
+            dense: true,
+            leading: const Icon(Icons.lan_outlined,
+                size: 18, color: VscodeTheme.accent),
+            title: Text(lang.tr('settings.network.proxy'),
+                style: const TextStyle(color: VscodeTheme.fg, fontSize: 13)),
+            subtitle: Text(_proxySummary(lang),
+                style: const TextStyle(color: VscodeTheme.fgMuted, fontSize: 11)),
+            trailing: const Icon(Icons.chevron_right,
+                size: 16, color: VscodeTheme.fgMuted),
+            onTap: () async {
+              await Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const ProxySettingsScreen()));
+              await _loadProxy();
+            },
+          ),
+
           _section(lang.tr('settings.section.plugins')),
           ListTile(
             tileColor: VscodeTheme.bgSidebar,
@@ -469,12 +505,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 style: const TextStyle(color: VscodeTheme.red, fontSize: 12)),
           ),
         ),
-        Container(
-          color: VscodeTheme.bgSidebar,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          alignment: Alignment.centerLeft,
-          child: Text(lang.tr('settings.github.repo_sync_soon'),
-              style: const TextStyle(color: VscodeTheme.fgMuted, fontSize: 10)),
+        ListTile(
+          tileColor: VscodeTheme.bgSidebar,
+          dense: true,
+          leading: const Icon(Icons.folder_shared_outlined,
+              size: 18, color: VscodeTheme.accent),
+          title: Text(lang.tr('settings.github.repo_sync'),
+              style: const TextStyle(color: VscodeTheme.fg, fontSize: 13)),
+          subtitle: Text(lang.tr('settings.github.repo_sync_subtitle'),
+              style: const TextStyle(color: VscodeTheme.fgMuted, fontSize: 11)),
+          trailing: const Icon(Icons.chevron_right,
+              size: 16, color: VscodeTheme.fgMuted),
+          onTap: () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => const GitSyncScreen())),
         ),
       ],
     );

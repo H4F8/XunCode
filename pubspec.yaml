@@ -25,6 +25,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_secure_storage: ^9.2.2
   archive: ^3.6.1
+  crypto: ^3.0.3
 
 dev_dependencies:
   flutter_test:
@@ -43,7 +44,6 @@ flutter_launcher_icons:
 flutter:
   uses-material-design: true
   assets:
-    - assets/axs/axs
     - assets/rootfs/rootfs.tar.gz
     - assets/rootfs/manifest.json
     - assets/editor.html
@@ -52,7 +52,6 @@ flutter:
     - assets/terminal/xterm.min.css
     - assets/terminal/addon-fit.min.js
     - assets/terminal/addon-web-links.min.js
-    - assets/terminal/addon-attach.min.js
     - assets/terminal/addon-search.min.js
     - assets/terminal/addon-unicode11.min.js
     - assets/terminal/addon-webgl.min.js

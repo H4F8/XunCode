@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import 'http_client.dart';
 import 'platform_info.dart';
 
 /// Источник установки приложения.
@@ -101,24 +103,28 @@ class GithubRelease {
         .toList();
   }
 
+  /// APK-ассет релиза (для авто-скачивания и установки в приложении).
+  /// Предпочитаем nonroot-сборку, затем любой .apk.
+  ReleaseAsset? get apkAsset {
+    final apks = assets
+        .where((a) => a.name.toLowerCase().endsWith('.apk'))
+        .toList();
+    for (final a in apks) {
+      if (a.name.toLowerCase().contains('nonroot')) return a;
+    }
+    return apks.isEmpty ? null : apks.first;
+  }
+
   /// Прямая ссылка на скачивание для платформы пользователя.
   ///
   /// Android: предпочитаем nonroot-APK, затем любой APK.
-  /// Desktop: AppImage, затем deb/rpm/tar.gz, иначе страница релиза.
+  /// Иначе — страница релиза.
   String downloadUrlFor(InstallPlatform platform) {
     if (platform == InstallPlatform.rustore) return htmlUrl;
     if (platform == InstallPlatform.github) {
-      for (final pattern in ['nonroot', '.apk']) {
-        for (final a in assets) {
-          if (a.name.toLowerCase().contains(pattern)) return a.downloadUrl;
-        }
-      }
+      final apk = apkAsset;
+      if (apk != null) return apk.downloadUrl;
       return htmlUrl;
-    }
-    for (final ext in ['.appimage', '.deb', '.rpm', '.tar.gz']) {
-      for (final a in assets) {
-        if (a.name.toLowerCase().endsWith(ext)) return a.downloadUrl;
-      }
     }
     return htmlUrl;
   }
@@ -226,7 +232,7 @@ class UpdateService {
     InstallPlatform? platform,
     http.Client? client,
   }) async {
-    final http.Client httpClient = client ?? http.Client();
+    final http.Client httpClient = client ?? AppHttp.client();
     try {
       platform ??= await detectPlatform();
       currentVersion ??= await appVersion();
@@ -261,6 +267,89 @@ class UpdateService {
     } finally {
       if (client == null) httpClient.close();
     }
+  }
+
+  /// Можно ли устанавливать APK из приложения (разрешение
+  /// REQUEST_INSTALL_PACKAGES выдано).
+  static Future<bool> canInstallPackages() async {
+    if (!PlatformInfo.isAndroid) return false;
+    try {
+      return (await _channel.invokeMethod<bool>('canRequestPackageInstalls')) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Открывает системный экран «Установка неизвестных приложений».
+  static Future<void> requestInstallPermission() async {
+    if (!PlatformInfo.isAndroid) return;
+    try {
+      await _channel.invokeMethod('requestPackageInstallPermission');
+    } catch (_) {}
+  }
+
+  /// Запускает системный установщик для скачанного APK.
+  /// Возвращает `ok`, `permission` (нужно выдать разрешение) или `error: ...`.
+  static Future<String> installApk(String path) async {
+    if (!PlatformInfo.isAndroid) return 'error: not android';
+    try {
+      return await _channel.invokeMethod<String>('installApk', {'path': path}) ??
+          'error: no result';
+    } catch (e) {
+      return 'error: $e';
+    }
+  }
+
+  /// Скачивает APK во временный файл и возвращает путь к нему.
+  /// Скачивание идёт через [AppHttp.dio] — с учётом прокси.
+  static Future<String> downloadApk({
+    required String url,
+    required String destPath,
+    void Function(int received, int total)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    final dest = File(destPath);
+    await dest.parent.create(recursive: true);
+    final tmp = File('$destPath.part');
+    if (await tmp.exists()) {
+      try {
+        await tmp.delete();
+      } catch (_) {}
+    }
+    final dio = AppHttp.dio(
+      options: BaseOptions(
+        connectTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(minutes: 15),
+      ),
+    );
+    try {
+      await dio.download(
+        url,
+        tmp.path,
+        cancelToken: cancelToken,
+        deleteOnError: true,
+        onReceiveProgress: onProgress,
+      );
+      if (await dest.exists()) {
+        try {
+          await dest.delete();
+        } catch (_) {}
+      }
+      await tmp.rename(dest.path);
+      return dest.path;
+    } catch (e) {
+      try {
+        if (await tmp.exists()) await tmp.delete();
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  /// Имя файла для скачиваемого APK по тегу релиза.
+  static String apkFileName(String tagName) {
+    final safe = tagName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return 'xuncode-${safe.isEmpty ? 'update' : safe}.apk';
   }
 
   static Future<List<GithubRelease>> _fetchReleases(http.Client client) async {

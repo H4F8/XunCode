@@ -212,7 +212,7 @@
 </table>
 
 <h3>xuncode.http</h3>
-<p>Если включён Tor, запросы идут через прокси Orbot.</p>
+<p>Если в настройках задан прокси (HTTP/HTTPS или SOCKS5), запросы идут через него.</p>
 <table>
   <tr><th>Метод</th><th>Описание</th></tr>
   <tr><td><code>get(url, headers?)</code></td><td>GET-запрос</td></tr>
@@ -276,7 +276,7 @@
 <p>Каждый плагин получает свой namespace в <code>xuncode.storage</code>. Данные изолированы от других плагинов.</p>
 
 <h3>Можно ли вызывать сетевые API?</h3>
-<p>Да, через <code>xuncode.http</code>. Если в настройках включён Tor, запросы пойдут через Orbot.</p>
+<p>Да, через <code>xuncode.http</code>. Если в настройках задан прокси, запросы пойдут через него.</p>
 
 <h2 id="ru-support">Поддержка</h2>
 <div class="support">
@@ -359,7 +359,7 @@
 <p><code>create()</code>, <code>runCommand(cmd)</code></p>
 
 <h3>xuncode.http</h3>
-<p><code>get(url, headers?)</code>, <code>post(url, body, headers?)</code> — proxied through Tor when enabled.</p>
+<p><code>get(url, headers?)</code>, <code>post(url, body, headers?)</code> — sent through the proxy configured in Settings → Network → Proxy.</p>
 
 <h3>xuncode.storage</h3>
 <p><code>get, set, delete, clear</code> — namespaced per plugin.</p>
@@ -405,7 +405,7 @@
 <p>Each plugin gets its own namespace in <code>xuncode.storage</code>. Data is isolated between plugins.</p>
 
 <h3>Can plugins make network calls?</h3>
-<p>Yes, via <code>xuncode.http</code>. When Tor is enabled in settings, requests are routed through Orbot.</p>
+<p>Yes, via <code>xuncode.http</code>. When a proxy is configured in settings, requests are routed through it.</p>
 
 <h2 id="en-support">Support</h2>
 <div class="support">

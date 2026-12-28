@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/plugin.dart';
+import 'http_client.dart';
 
 class ReviewService {
   static const _apiBase = 'https://xuncode-market.vercel.app';
@@ -29,7 +30,13 @@ class ReviewService {
   static Future<List<Review>> fetchReviews(String pluginId) async {
     try {
       final uri = Uri.parse('$_apiBase/api/plugins/review?id=$pluginId');
-      final res = await http.get(uri).timeout(const Duration(seconds: 15));
+      final client = AppHttp.client();
+      final http.Response res;
+      try {
+        res = await client.get(uri).timeout(const Duration(seconds: 15));
+      } finally {
+        client.close();
+      }
       if (res.statusCode != 200) return [];
       final body = jsonDecode(res.body);
       if (body is! List) return [];
@@ -46,18 +53,24 @@ class ReviewService {
     try {
       final token = await getUserToken();
       final uri = Uri.parse('$_apiBase/api/plugins/review');
-      final res = await http
-          .post(
-            uri,
-            headers: {'content-type': 'application/json'},
-            body: jsonEncode({
-              'pluginId': pluginId,
-              'rating': rating,
-              'review': text,
-              'userToken': token,
-            }),
-          )
-          .timeout(const Duration(seconds: 15));
+      final client = AppHttp.client();
+      final http.Response res;
+      try {
+        res = await client
+            .post(
+              uri,
+              headers: {'content-type': 'application/json'},
+              body: jsonEncode({
+                'pluginId': pluginId,
+                'rating': rating,
+                'review': text,
+                'userToken': token,
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
+      } finally {
+        client.close();
+      }
       return res.statusCode >= 200 && res.statusCode < 300;
     } catch (_) {
       return false;
@@ -72,19 +85,25 @@ class ReviewService {
     required String githubUrl,
   }) async {
     try {
-      final res = await http
-          .post(
-            Uri.parse('$_apiBase/api/admin/submit'),
-            headers: {'content-type': 'application/json'},
-            body: jsonEncode({
-              'pluginId': pluginId,
-              'name': name,
-              'description': description,
-              'author': author,
-              'githubUrl': githubUrl,
-            }),
-          )
-          .timeout(const Duration(seconds: 15));
+      final client = AppHttp.client();
+      final http.Response res;
+      try {
+        res = await client
+            .post(
+              Uri.parse('$_apiBase/api/admin/submit'),
+              headers: {'content-type': 'application/json'},
+              body: jsonEncode({
+                'pluginId': pluginId,
+                'name': name,
+                'description': description,
+                'author': author,
+                'githubUrl': githubUrl,
+              }),
+            )
+            .timeout(const Duration(seconds: 15));
+      } finally {
+        client.close();
+      }
       return res.statusCode >= 200 && res.statusCode < 300;
     } catch (_) {
       return false;

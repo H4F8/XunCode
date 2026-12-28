@@ -18,10 +18,6 @@ class TermTab {
   final StringBuffer back = StringBuffer();
   StreamSubscription<String>? sub;
 
-  /// Терминал подключён к AXS напрямую из WebView (AttachAddon),
-  /// как в AcodeX — Dart-мост вывода для этой вкладки не используется.
-  bool attachedToWs = false;
-
   TermTab({required this.id, required this.name, required this.session});
 
   void appendBack(String chunk) {
@@ -49,8 +45,9 @@ class TerminalStore {
 }
 
 /// Панель терминала: настоящий эмулятор xterm.js в WebView, вкладки,
-/// перетаскиваемый верхний край. Данные гоняются через Dart-мост:
-/// WS-сессии держит [TerminalBridge], эмулятор получает байты через JS API.
+/// перетаскиваемый верхний край. Ввод/вывод идёт через нативный
+/// Rust-мост ([TerminalBridge], настоящий PTY), эмулятор получает байты
+/// через JS API.
 class TerminalPanel extends StatefulWidget {
   final VoidCallback? onClose;
   final double? minHeight;
@@ -172,31 +169,6 @@ class _TerminalPanelState extends State<TerminalPanel> {
     tab.sub = session.output.listen((chunk) => _route(tab, chunk));
     setState(() => _tabs.add(tab));
     await _activate(_tabs.length - 1);
-    await _attachDirectIfPossible(tab);
-  }
-  /// Прямое подключение эмулятора к AXS (архитектура AcodeX):
-  /// ввод/вывод через WebSocket прямо в WebView, минуя Dart-мост.
-  Future<void> _attachDirectIfPossible(TermTab tab) async {
-    final s = tab.session;
-    final port = s.axsPort;
-    final pid = s.remotePid;
-    if (!_pageReady || _web == null) return;
-    if (port == null || port <= 0 || pid == null || pid.isEmpty) return;
-    try {
-      final ok = await _web!.evaluateJavascript(
-        source:
-            "termApi.attach('${tab.id}', $port, '$pid', ${s.cols}, ${s.rows});",
-      );
-      // attach возвращает false, если WebSocket создать не удалось —
-      // поднимаем Dart-фолбэк, чтобы вкладка не осталась «мёртвой».
-      if (ok == false) {
-        TerminalBridge.markAttachFailed(tab.id);
-        await s.enableDartFallback();
-      }
-    } catch (_) {
-      TerminalBridge.markAttachFailed(tab.id);
-      await s.enableDartFallback();
-    }
   }
 
   Future<void> _closeTab(int index) async {
@@ -257,9 +229,6 @@ class _TerminalPanelState extends State<TerminalPanel> {
 
   void _route(TermTab tab, String chunk) {
     if (!mounted) return;
-    // Вывод идёт напрямую по WS, только когда WebView подтвердил подключение.
-    if (tab.attachedToWs && !TerminalBridge.isPendingAttach(tab.id)) return;
-
     if (tab.id != _tabs.elementAtOrNull(_active)?.id) {
       tab.appendBack(chunk);
       return;
@@ -472,25 +441,6 @@ class _TerminalPanelState extends State<TerminalPanel> {
           },
         );
         ctrl.addJavaScriptHandler(
-          handlerName: 'termAttached',
-          callback: (args) {
-            if (args.isEmpty || args[0] is! String) return null;
-            final id = args[0] as String;
-            final ok = args.length > 1 && args[1] == true;
-            final tab = _tabs.where((t) => t.id == id).firstOrNull;
-            if (ok) {
-              tab?.attachedToWs = true;
-              TerminalBridge.markAttached(id);
-            } else {
-              tab?.attachedToWs = false;
-              TerminalBridge.markAttachFailed(id);
-              // WebView не смог держать WS — переключаемся на Dart-мост.
-              tab?.session.enableDartFallback();
-            }
-            return null;
-          },
-        );
-        ctrl.addJavaScriptHandler(
           handlerName: 'termReady',
           callback: (args) {
             _pageReady = true;
@@ -515,9 +465,6 @@ class _TerminalPanelState extends State<TerminalPanel> {
     // Показываем активную вкладку и реплеим именно её буфер.
     if (_active >= 0 && _active < _tabs.length) {
       await _showTab(_tabs[_active]);
-    }
-    for (final t in _tabs) {
-      await _attachDirectIfPossible(t);
     }
   }
 

@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/github_user.dart';
+import 'http_client.dart';
 
 /// GitHub OAuth Device Flow client.
 ///
@@ -26,19 +27,21 @@ class GithubOAuthService {
     'GITHUB_CLIENT_ID',
     defaultValue: 'Iv23lihRr5ozQ4gHw19H',
   );
-  static const _scope = 'repo,read:user';
+  static const _scope = 'repo,workflow,read:user';
 
   static const _tokenKey = 'github_access_token';
   static const _userKey = 'github_user';
 
   static const _storage = FlutterSecureStorage();
 
-  static Dio _dio() => Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(seconds: 30),
-        headers: {'Accept': 'application/json'},
-        validateStatus: (_) => true,
-      ));
+  static Dio _dio() => AppHttp.dio(
+        options: BaseOptions(
+          connectTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 30),
+          headers: {'Accept': 'application/json'},
+          validateStatus: (_) => true,
+        ),
+      );
 
   /// Initiates Device Flow. Returns the response from the start endpoint;
   /// caller should display [userCode] and call [pollForToken].

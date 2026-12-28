@@ -12,6 +12,7 @@ import '../models/plugin.dart';
 import '../services/file_service.dart';
 import '../services/settings_service.dart';
 import 'editor_bridge.dart';
+import 'http_client.dart';
 import 'plugin_service.dart';
 import 'terminal_service.dart';
 
@@ -578,43 +579,68 @@ class PluginSandbox {
 
   Future<Map<String, dynamic>> _httpGet(Map<String, dynamic> p) async {
     final url = p['url']?.toString() ?? '';
-    final res = await http.get(Uri.parse(url), headers: _parseHeaders(p['headers']))
-        .timeout(Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 30));
-    return {'status': res.statusCode, 'body': res.body, 'headers': res.headers};
+    final client = AppHttp.client();
+    try {
+      final res = await client.get(Uri.parse(url), headers: _parseHeaders(p['headers']))
+          .timeout(Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 30));
+      return {'status': res.statusCode, 'body': res.body, 'headers': res.headers};
+    } finally {
+      client.close();
+    }
   }
 
   Future<Map<String, dynamic>> _httpPost(Map<String, dynamic> p) async {
     final url = p['url']?.toString() ?? '';
     final body = p['body'];
     final encoded = body is String ? body : jsonEncode(body);
-    final res = await http.post(Uri.parse(url), headers: _parseHeaders(p['headers']), body: encoded)
-        .timeout(Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 30));
-    return {'status': res.statusCode, 'body': res.body, 'headers': res.headers};
+    final client = AppHttp.client();
+    try {
+      final res = await client.post(Uri.parse(url), headers: _parseHeaders(p['headers']), body: encoded)
+          .timeout(Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 30));
+      return {'status': res.statusCode, 'body': res.body, 'headers': res.headers};
+    } finally {
+      client.close();
+    }
   }
 
   Future<Map<String, dynamic>> _httpPut(Map<String, dynamic> p) async {
     final url = p['url']?.toString() ?? '';
     final body = p['body'];
     final encoded = body is String ? body : jsonEncode(body);
-    final res = await http.put(Uri.parse(url), headers: _parseHeaders(p['headers']), body: encoded)
-        .timeout(Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 30));
-    return {'status': res.statusCode, 'body': res.body, 'headers': res.headers};
+    final client = AppHttp.client();
+    try {
+      final res = await client.put(Uri.parse(url), headers: _parseHeaders(p['headers']), body: encoded)
+          .timeout(Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 30));
+      return {'status': res.statusCode, 'body': res.body, 'headers': res.headers};
+    } finally {
+      client.close();
+    }
   }
 
   Future<Map<String, dynamic>> _httpPatch(Map<String, dynamic> p) async {
     final url = p['url']?.toString() ?? '';
     final body = p['body'];
     final encoded = body is String ? body : jsonEncode(body);
-    final res = await http.patch(Uri.parse(url), headers: _parseHeaders(p['headers']), body: encoded)
-        .timeout(Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 30));
-    return {'status': res.statusCode, 'body': res.body, 'headers': res.headers};
+    final client = AppHttp.client();
+    try {
+      final res = await client.patch(Uri.parse(url), headers: _parseHeaders(p['headers']), body: encoded)
+          .timeout(Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 30));
+      return {'status': res.statusCode, 'body': res.body, 'headers': res.headers};
+    } finally {
+      client.close();
+    }
   }
 
   Future<Map<String, dynamic>> _httpDelete(Map<String, dynamic> p) async {
     final url = p['url']?.toString() ?? '';
-    final res = await http.delete(Uri.parse(url), headers: _parseHeaders(p['headers']))
-        .timeout(Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 30));
-    return {'status': res.statusCode, 'body': res.body, 'headers': res.headers};
+    final client = AppHttp.client();
+    try {
+      final res = await client.delete(Uri.parse(url), headers: _parseHeaders(p['headers']))
+          .timeout(Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 30));
+      return {'status': res.statusCode, 'body': res.body, 'headers': res.headers};
+    } finally {
+      client.close();
+    }
   }
 
   Future<Map<String, dynamic>> _httpStream(Map<String, dynamic> p) async {
@@ -622,7 +648,7 @@ class PluginSandbox {
     final headers = _parseHeaders(p['headers']);
     final req = http.Request('GET', Uri.parse(url));
     req.headers.addAll(headers);
-    final client = http.Client();
+    final client = AppHttp.client();
     try {
       final streamed = await client.send(req).timeout(
         Duration(seconds: (p['timeout'] as num?)?.toInt() ?? 60),

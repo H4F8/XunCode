@@ -1,9 +1,16 @@
 package com.xunkal1.xuncode
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val TERMINAL_CHANNEL = "com.xunkal1.xuncode/terminal"
@@ -17,6 +24,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         terminalService = TerminalService(applicationContext)
+        NativeTerminal.init()
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TERMINAL_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -52,8 +60,7 @@ class MainActivity : FlutterActivity() {
                     if (sink == null) {
                         result.error("NO_SINK", "subscribe to events for id=$id first", null)
                     } else {
-                        val msg = terminalService.create(id, cols, rows, sink)
-                        result.success(msg)
+                        result.success(terminalService.create(id, cols, rows, sink))
                     }
                 }
                 "write" -> {
@@ -90,12 +97,14 @@ class MainActivity : FlutterActivity() {
                         ?: (arguments as? String)
                         ?: return events.error("ARG", "missing id", null)
                     sinks[id] = events
+                    NativeTerminal.attachSink(id, events)
                 }
                 override fun onCancel(arguments: Any?) {
                     val id = (arguments as? Map<*, *>)?.get("id") as? String
                         ?: (arguments as? String)
                         ?: return
                     sinks.remove(id)
+                    NativeTerminal.detachSink(id)
                     terminalService.kill(id)
                 }
             }
@@ -105,7 +114,7 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "getInstallSource" -> {
                     val installer = runCatching {
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                             packageManager.getInstallSourceInfo(packageName).installingPackageName
                         } else {
                             @Suppress("DEPRECATION")
@@ -121,17 +130,44 @@ class MainActivity : FlutterActivity() {
                     if (version != null) result.success(version) else result.error("NO_VERSION", "versionName is null", null)
                 }
                 "openRustoreAppPage" -> {
-                    val uri = android.net.Uri.parse("https://www.rustore.ru/catalog/app/$packageName")
-                    val inStore = android.content.Intent(android.content.Intent.ACTION_VIEW, uri).apply {
+                    val uri = Uri.parse("https://www.rustore.ru/catalog/app/$packageName")
+                    val inStore = Intent(Intent.ACTION_VIEW, uri).apply {
                         setPackage("ru.vk.store")
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
-                    val fallback = android.content.Intent(android.content.Intent.ACTION_VIEW, uri).apply {
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val fallback = Intent(Intent.ACTION_VIEW, uri).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     var ok = runCatching { startActivity(inStore); true }.getOrDefault(false)
                     if (!ok) ok = runCatching { startActivity(fallback); true }.getOrDefault(false)
                     result.success(ok)
+                }
+                "canRequestPackageInstalls" -> {
+                    val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        packageManager.canRequestPackageInstalls()
+                    } else true
+                    result.success(ok)
+                }
+                "requestPackageInstallPermission" -> {
+                    val ok = runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(intent)
+                            true
+                        } else false
+                    }.getOrDefault(false)
+                    result.success(ok)
+                }
+                "installApk" -> {
+                    val path = call.argument<String>("path")
+                    if (path == null) {
+                        result.error("ARG", "missing path", null)
+                    } else {
+                        result.success(installApk(path))
+                    }
                 }
                 "openPath" -> {
                     // Открыть папку в системном файловом менеджере.
@@ -142,16 +178,16 @@ class MainActivity : FlutterActivity() {
                         result.error("ARG", "missing path", null)
                     } else {
                         result.success(runCatching {
-                            val dir = java.io.File(path)
+                            val dir = File(path)
                             if (!dir.exists()) dir.mkdirs()
                             val rel = dir.absolutePath
                                 .removePrefix("/storage/emulated/0/")
                                 .removePrefix("/")
                             val docUri = android.provider.DocumentsContract.buildDocumentUri(
                                 "com.android.externalstorage.documents", "primary:$rel")
-                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                            val intent = Intent(Intent.ACTION_VIEW)
                                 .setDataAndType(docUri, "vnd.android.document/directory")
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             startActivity(intent)
                             true
                         }.getOrDefault(false))
@@ -166,20 +202,20 @@ class MainActivity : FlutterActivity() {
                 "appDataDir" -> result.success(terminalService.appDataDir().absolutePath)
                 "sharedDir" -> result.success(terminalService.sharedDir().absolutePath)
                 "hasAllFilesAccess" -> {
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                        result.success(android.os.Environment.isExternalStorageManager())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        result.success(Environment.isExternalStorageManager())
                     } else {
                         result.success(true)
                     }
                 }
                 "requestAllFilesAccess" -> {
                     runCatching {
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                            val intent = android.content.Intent(
-                                android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                android.net.Uri.parse("package:" + packageName),
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                Uri.parse("package:" + packageName),
                             )
-                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             startActivity(intent)
                         }
                     }
@@ -189,7 +225,7 @@ class MainActivity : FlutterActivity() {
                     runCatching {
                         val app = terminalService.appDataDir()
                         listOf("plugins", "cache", "proot", "prefs", "database", "logs", "tmp")
-                            .forEach { java.io.File(app, it).mkdirs() }
+                            .forEach { File(app, it).mkdirs() }
                         // Alpine rootfs и временные каталоги PRoot живут во
                         // внутреннем app-private хранилище (filesDir), где
                         // поддерживаются симлинки (внешний FUSE их ломает).
@@ -197,18 +233,46 @@ class MainActivity : FlutterActivity() {
                         terminalService.prootTmpDir()
                         terminalService.rootfsDir()
                         // Подчищаем старый битый rootfs с внешнего хранилища.
-                        val legacy = java.io.File(app, "rootfs")
+                        val legacy = File(app, "rootfs")
                         if (legacy.exists()) {
                             Thread { runCatching { legacy.deleteRecursively() } }.start()
                         }
                         val shared = terminalService.sharedDir()
                         listOf("Projects", "Downloads", "Backups", "Exports", "Languages")
-                            .forEach { java.io.File(shared, it).mkdirs() }
+                            .forEach { File(shared, it).mkdirs() }
                     }
                     result.success(true)
                 }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    /** Запускает системный установщик APK через FileProvider. */
+    private fun installApk(path: String): String {
+        return try {
+            val file = File(path)
+            if (!file.exists() || file.length() == 0L) return "error: file not found"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !packageManager.canRequestPackageInstalls()
+            ) {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                return "permission"
+            }
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            "ok"
+        } catch (t: Throwable) {
+            "error: ${t.message}"
         }
     }
 

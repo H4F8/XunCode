@@ -43,10 +43,9 @@ android {
     buildFeatures {
         buildConfig true
     }
-    // libaxs.so и libproot.so — исполняемые ELF из jniLibs. Без упаковки
-    // legacy AGP держит нативные библиотеки только внутри APK (nativeLibraryDir
-    // пуст), и запустить AXS/proot с диска невозможно. useLegacyPackaging=true
-    // заставляет установщик распаковать их в nativeLibraryDir с правом exec.
+    // libproot.so / загрузчики и Rust-ядро libxuncode_core.so лежат в jniLibs.
+    // useLegacyPackaging=true распаковывает их в nativeLibraryDir с правом exec
+    // (нужно proot и загрузчикам).
     packagingOptions {
         jniLibs {
             useLegacyPackaging true
@@ -105,4 +104,5 @@ flutter {
 
 dependencies {
     implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk8:$kotlin_version"
+    implementation "androidx.core:core:1.13.1"
 }

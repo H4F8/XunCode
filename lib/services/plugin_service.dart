@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/plugin.dart';
 import 'file_service.dart';
+import 'http_client.dart';
 import 'review_service.dart';
 
 class PluginService {
@@ -86,7 +87,13 @@ class PluginService {
     }
     try {
       final uri = Uri.parse('$_apiBase/api/plugins/list');
-      final res = await http.get(uri).timeout(const Duration(seconds: 15));
+      final client = AppHttp.client();
+      final http.Response res;
+      try {
+        res = await client.get(uri).timeout(const Duration(seconds: 15));
+      } finally {
+        client.close();
+      }
       if (res.statusCode != 200) return cached != null ? _filterPlugins(cached, query) : [];
       final body = jsonDecode(res.body);
       if (body is! List) return [];
@@ -119,7 +126,13 @@ class PluginService {
   static Future<Plugin?> fetchInfo(String id) async {
     try {
       final uri = Uri.parse('$_apiBase/api/plugins/info?id=$id');
-      final res = await http.get(uri).timeout(const Duration(seconds: 15));
+      final client = AppHttp.client();
+      final http.Response res;
+      try {
+        res = await client.get(uri).timeout(const Duration(seconds: 15));
+      } finally {
+        client.close();
+      }
       if (res.statusCode != 200) return null;
       final body = jsonDecode(res.body);
       if (body is! Map) return null;
@@ -193,7 +206,13 @@ class PluginService {
     for (final branch in const ['main', 'master']) {
       final url = '$cleaned/archive/refs/heads/$branch.zip';
       try {
-        final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 60));
+        final client = AppHttp.client();
+        final http.Response res;
+        try {
+          res = await client.get(Uri.parse(url)).timeout(const Duration(seconds: 60));
+        } finally {
+          client.close();
+        }
         if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
           bytes = res.bodyBytes;
           break;
@@ -285,13 +304,18 @@ class PluginService {
   static Future<void> _reportDownload(String pluginId) async {
     try {
       final token = await ReviewService.getUserToken();
-      await http
-          .post(
-            Uri.parse('$_apiBase/api/plugins/download'),
-            headers: {'content-type': 'application/json'},
-            body: jsonEncode({'pluginId': pluginId, 'userToken': token}),
-          )
-          .timeout(const Duration(seconds: 10));
+      final client = AppHttp.client();
+      try {
+        await client
+            .post(
+              Uri.parse('$_apiBase/api/plugins/download'),
+              headers: {'content-type': 'application/json'},
+              body: jsonEncode({'pluginId': pluginId, 'userToken': token}),
+            )
+            .timeout(const Duration(seconds: 10));
+      } finally {
+        client.close();
+      }
     } catch (_) {
       // Best-effort: a missed counter increment is not worth surfacing.
     }
