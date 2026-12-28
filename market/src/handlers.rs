@@ -1,4 +1,4 @@
-﻿//! HTTP handlers for every marketplace endpoint.
+//! HTTP handlers for every marketplace endpoint.
 //!
 //! Public API (same paths as the legacy Vercel gateway):
 //!   GET  /api/plugins/list?q=...
@@ -534,50 +534,70 @@ pub async fn admin_submit(
         .collect::<String>();
 
     // Validate repo has plugin.json + main.js on main or master.
+    // Try raw.githubusercontent.com first, then jsDelivr (helps when raw is
+    // rate-limited/blocked for datacenter IPs like Vercel).
     let client = store.http_client();
     let mut manifest: Option<Value> = None;
     let mut manifest_ok = false;
     let mut main_ok = false;
+    let mut last_status: Option<u16> = None;
     for branch in ["main", "master"] {
-        let url = format!(
-            "https://raw.githubusercontent.com/{}/{}/{}/plugin.json",
-            owner, repo, branch
-        );
-        let resp = client.get(&url).send().await;
-        match resp {
-            Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND => break,
-            Ok(r) if r.status().is_success() => {
-                if let Ok(j) = r.json::<Value>().await {
-                    if j.is_object() {
-                        manifest_ok = true;
-                        manifest = Some(j);
-                        let main_url = format!(
-                            "https://raw.githubusercontent.com/{}/{}/{}/main.js",
-                            owner, repo, branch
-                        );
-                        if let Ok(mr) = client
-                            .get(&main_url)
-                            .header("range", "bytes=0-0")
-                            .send()
-                            .await
-                        {
-                            main_ok = mr.status().is_success();
+        let candidates = [
+            format!("https://raw.githubusercontent.com/{}/{}/{}/plugin.json", owner, repo, branch),
+            format!("https://cdn.jsdelivr.net/gh/{}/{}@{}/plugin.json", owner, repo, branch),
+        ];
+        let mut branch_not_found = false;
+        for url in &candidates {
+            let resp = client.get(url).send().await;
+            match resp {
+                Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND => {
+                    branch_not_found = true;
+                    break;
+                }
+                Ok(r) if r.status().is_success() => {
+                    last_status = Some(r.status().as_u16());
+                    if let Ok(j) = r.json::<Value>().await {
+                        if j.is_object() {
+                            manifest_ok = true;
+                            manifest = Some(j);
+                            let main_candidates = [
+                                format!("https://raw.githubusercontent.com/{}/{}/{}/main.js", owner, repo, branch),
+                                format!("https://cdn.jsdelivr.net/gh/{}/{}@{}/main.js", owner, repo, branch),
+                            ];
+                            for murl in &main_candidates {
+                                if let Ok(mr) = client
+                                    .get(murl)
+                                    .header("range", "bytes=0-0")
+                                    .send()
+                                    .await
+                                {
+                                    if mr.status().is_success() || mr.status() == reqwest::StatusCode::PARTIAL_CONTENT {
+                                        main_ok = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            break;
                         }
-                        break;
                     }
                 }
+                Ok(r) => {
+                    last_status = Some(r.status().as_u16());
+                }
+                Err(_) => {}
             }
-            _ => {}
         }
+        if manifest_ok || branch_not_found { break; }
     }
     if !manifest_ok {
-        return err(
-            StatusCode::BAD_REQUEST,
-            "plugin.json not reachable on main or master branch",
-        );
+        let detail = match last_status {
+            Some(code) => format!("plugin.json not reachable on main or master branch (upstream HTTP {})", code),
+            None => "plugin.json not reachable on main or master branch".to_string(),
+        };
+        return err(StatusCode::BAD_REQUEST, &detail);
     }
     if !main_ok {
-        return err(StatusCode::BAD_REQUEST, "main.js not reachable");
+        return err(StatusCode::BAD_REQUEST, "main.js not reachable on main or master branch");
     }
     let manifest = manifest.unwrap_or_else(|| json!({}));
 
