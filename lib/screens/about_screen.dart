@@ -1,10 +1,10 @@
 ﻿import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app/theme.dart';
+import '../services/update_service.dart';
 
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
@@ -38,8 +38,6 @@ class _AboutScreenState extends State<AboutScreen> {
   ];
 
   String _version = '';
-  String _build = '';
-  String _package = '';
 
   @override
   void initState() {
@@ -49,13 +47,9 @@ class _AboutScreenState extends State<AboutScreen> {
 
   Future<void> _load() async {
     try {
-      final info = await PackageInfo.fromPlatform();
+      final v = await UpdateService.appVersion();
       if (!mounted) return;
-      setState(() {
-        _version = info.version;
-        _build = info.buildNumber;
-        _package = info.packageName;
-      });
+      setState(() => _version = v);
     } catch (_) {}
   }
 
@@ -90,7 +84,6 @@ class _AboutScreenState extends State<AboutScreen> {
   @override
   Widget build(BuildContext context) {
     final version = _version.isEmpty ? '...' : _version;
-    final build = _build.isEmpty ? '...' : _build;
 
     return Scaffold(
       backgroundColor: VscodeTheme.bg,
@@ -109,8 +102,7 @@ class _AboutScreenState extends State<AboutScreen> {
           const SizedBox(height: 24),
           _section('APP'),
           _infoTile('Version', version),
-          _infoTile('Build', build),
-          _infoTile('Package', _package.isEmpty ? 'com.xunkal1.xuncode' : _package),
+          _infoTile('Package', 'com.xunkal1.xuncode'),
           _infoTile('Platform', _platformLabel),
           _infoTile('OS', _osVersion),
           _infoTile('Dart runtime', _dartVersion),
