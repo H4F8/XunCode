@@ -719,13 +719,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _info(String label, String value) => ListTile(
-        tileColor: VscodeTheme.bgSidebar,
-        dense: true,
-        title: Text(label, style: const TextStyle(color: VscodeTheme.fg, fontSize: 13)),
-        trailing: Text(value, style: const TextStyle(color: VscodeTheme.fgMuted, fontSize: 12)),
-      );
-
   Widget _link(BuildContext ctx, String label, String url) => ListTile(
         tileColor: VscodeTheme.bgSidebar,
         dense: true,
