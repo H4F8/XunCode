@@ -56,14 +56,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _sharedPublic = false;
   String _sharedPath = '';
   String _privatePath = '';
-  String _appVersion = '';
 
   @override
   void initState() {
     super.initState();
     _loadGithub();
     _loadStorage();
-    _loadAppVersion();
     _loadProxy();
   }
 
@@ -78,12 +76,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!p.usable) return lang.tr('proxy.disabled');
     final scheme = p.type == ProxyType.socks5 ? 'SOCKS5' : 'HTTP';
     return '$scheme · ${p.host}:${p.port}';
-  }
-
-  Future<void> _loadAppVersion() async {
-    final v = await UpdateService.appVersion();
-    if (!mounted) return;
-    setState(() => _appVersion = v);
   }
 
   Future<void> _loadStorage() async {
@@ -389,9 +381,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               MaterialPageRoute(builder: (_) => const UserAgreementScreen()),
             ),
           ),
-          _info(lang.tr('settings.about.version'),
-              _appVersion.isEmpty ? '…' : _appVersion),
-          _info(lang.tr('settings.about.platform'), lang.tr('settings.about.platform_value')),
           ListTile(
             tileColor: VscodeTheme.bgSidebar,
             dense: true,
