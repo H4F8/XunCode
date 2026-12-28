@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/language.dart';
 import 'file_service.dart';
 import 'http_client.dart';
+import 'rust_core.dart';
 import 'terminal_service.dart';
 
 typedef ProgressCb = void Function(double progress, String stage);
@@ -178,12 +179,29 @@ class LanguageInstallService extends ChangeNotifier {
 
     onProgress?.call(0, 'Extracting');
     try {
-      await compute(_extractInIsolate, <String, String>{
-        'archivePath': archivePath,
-        'outDir': dir.path,
-        'tmpDir': FileService.tmpDir,
-      }).timeout(const Duration(seconds: 900),
-          onTimeout: () => throw 'Extraction timed out (>15 min)');
+      var extracted = false;
+      if (RustCore.isAvailable) {
+        try {
+          await RustCore.extractArchive(archivePath, dir.path);
+          extracted =
+              dir.existsSync() && dir.listSync(recursive: true).isNotEmpty;
+        } catch (_) {
+          extracted = false;
+        }
+      }
+      if (!extracted) {
+        // Очищаем возможные частичные файлы перед Dart-fallback.
+        await _silent(() async {
+          if (await dir.exists()) await dir.delete(recursive: true);
+        });
+        await dir.create(recursive: true);
+        await compute(_extractInIsolate, <String, String>{
+          'archivePath': archivePath,
+          'outDir': dir.path,
+          'tmpDir': FileService.tmpDir,
+        }).timeout(const Duration(seconds: 900),
+            onTimeout: () => throw 'Extraction timed out (>15 min)');
+      }
       onProgress?.call(1.0, 'Extracting');
 
       final hasFiles =
@@ -291,7 +309,7 @@ class LanguageInstallService extends ChangeNotifier {
       "echo __XC_STAGE__:extracting",
       extractCmd,
       "rm -f '$archivePath'",
-      "echo __XC_DONE__:0 ) || echo __XC_DONE__:$?",
+      "echo __XC_DONE__:0 ) || echo __XC_DONE__:\$?",
     ].join(' && ');
     final session = await TerminalBridge.createUnsandboxed(
       id: 'lang-${lang.id}-${DateTime.now().millisecondsSinceEpoch}',

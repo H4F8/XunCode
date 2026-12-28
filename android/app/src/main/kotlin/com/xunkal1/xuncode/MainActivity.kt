@@ -10,16 +10,20 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val TERMINAL_CHANNEL = "com.xunkal1.xuncode/terminal"
     private val TERMINAL_EVENTS = "com.xunkal1.xuncode/terminal/events"
     private val STORAGE_CHANNEL = "com.xunkal1.xuncode/storage"
     private val UPDATE_CHANNEL = "com.xunkal1.xuncode/update"
+    private val CORE_CHANNEL = "com.xunkal1.xuncode/core"
 
     private lateinit var terminalService: TerminalService
     private val sinks = mutableMapOf<String, EventChannel.EventSink>()
+    private val coreExecutor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -87,6 +91,32 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CORE_CHANNEL).setMethodCallHandler { call, result ->
+            if (call.method != "invoke") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val method = call.argument<String>("method")
+            val argsJson = call.argument<String>("args") ?: "{}"
+            if (method == null) {
+                result.error("ARG", "missing method", null)
+                return@setMethodCallHandler
+            }
+            // Rust-операции (обход workspace, распаковка архивов) блокирующие,
+            // поэтому выполняем их вне главного потока, а результат отдаём в UI-поток.
+            coreExecutor.execute {
+                val reply = try {
+                    NativeCore.nativeInvoke(method, argsJson)
+                } catch (t: Throwable) {
+                    JSONObject()
+                        .put("ok", false)
+                        .put("error", t.message ?: "native core error")
+                        .toString()
+                }
+                runOnUiThread { result.success(reply) }
             }
         }
 
@@ -277,6 +307,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { coreExecutor.shutdownNow() }
         runCatching { terminalService.killAll() }
         super.onDestroy()
     }

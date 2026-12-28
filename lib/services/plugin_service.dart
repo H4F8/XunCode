@@ -11,6 +11,7 @@ import '../models/plugin.dart';
 import 'file_service.dart';
 import 'http_client.dart';
 import 'review_service.dart';
+import 'rust_core.dart';
 
 class PluginService {
   static const _apiBase = 'https://xuncode-market.vercel.app';
@@ -231,15 +232,26 @@ class PluginService {
     if (await extractDir.exists()) await extractDir.delete(recursive: true);
     await extractDir.create(recursive: true);
 
-    final archive = ZipDecoder().decodeBytes(bytes);
-    for (final entry in archive) {
-      final outPath = '${extractDir.path}/${entry.name}';
-      if (entry.isFile) {
-        final f = File(outPath);
-        await f.parent.create(recursive: true);
-        await f.writeAsBytes(entry.content as List<int>, flush: false);
-      } else {
-        await Directory(outPath).create(recursive: true);
+    var extractedByRust = false;
+    if (RustCore.isAvailable) {
+      try {
+        await RustCore.extractArchive(zipFile.path, extractDir.path);
+        extractedByRust = true;
+      } catch (_) {
+        extractedByRust = false;
+      }
+    }
+    if (!extractedByRust) {
+      final archive = ZipDecoder().decodeBytes(bytes);
+      for (final entry in archive) {
+        final outPath = '${extractDir.path}/${entry.name}';
+        if (entry.isFile) {
+          final f = File(outPath);
+          await f.parent.create(recursive: true);
+          await f.writeAsBytes(entry.content as List<int>, flush: false);
+        } else {
+          await Directory(outPath).create(recursive: true);
+        }
       }
     }
 

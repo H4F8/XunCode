@@ -14,6 +14,7 @@ import '../services/settings_service.dart';
 import 'editor_bridge.dart';
 import 'http_client.dart';
 import 'plugin_service.dart';
+import 'rust_core.dart';
 import 'terminal_service.dart';
 
 typedef UiCallback = void Function(String message, {bool isError});
@@ -375,115 +376,193 @@ class PluginSandbox {
   // ─────────────────────────────────────────────────────────────────────────
   // FS helpers
   // ─────────────────────────────────────────────────────────────────────────
-  Future<String?> _fsReadFile(String path) async {
-    final f = File(path);
-    if (!await f.exists()) return null;
-    return f.readAsString();
-  }
-
-  Future<void> _fsWriteFile(String path, String data) async {
-    final f = File(path);
-    await f.parent.create(recursive: true);
-    await f.writeAsString(data);
-  }
-
-  Future<void> _fsAppendFile(String path, String data) async {
-    final f = File(path);
-    await f.parent.create(recursive: true);
-    await f.writeAsString(data, mode: FileMode.append);
-  }
-
-  Future<bool> _fsDelete(String path) async {
-    final type = await FileSystemEntity.type(path);
-    if (type == FileSystemEntityType.notFound) return false;
-    if (type == FileSystemEntityType.directory) {
-      await Directory(path).delete(recursive: true);
-    } else {
-      await File(path).delete();
+  Future<T> _preferRust<T>(
+    Future<T> Function() native,
+    Future<T> Function() fallback,
+  ) async {
+    if (RustCore.isAvailable) {
+      try {
+        return await native();
+      } catch (_) {}
     }
-    return true;
+    return fallback();
   }
 
-  Future<bool> _fsDeleteFile(String path) async {
-    final f = File(path);
-    if (!await f.exists()) return false;
-    await f.delete();
-    return true;
+  Future<String?> _fsReadFile(String path) {
+    return _preferRust<String?>(
+      () => RustCore.readFile(path),
+      () async {
+        final f = File(path);
+        if (!await f.exists()) return null;
+        return f.readAsString();
+      },
+    );
   }
 
-  Future<void> _fsCreateDir(String path) async {
-    await Directory(path).create(recursive: true);
+  Future<void> _fsWriteFile(String path, String data) {
+    return _preferRust<void>(
+      () => RustCore.writeFile(path, data),
+      () async {
+        final f = File(path);
+        await f.parent.create(recursive: true);
+        await f.writeAsString(data);
+      },
+    );
   }
 
-  Future<bool> _fsDeleteDir(String path) async {
-    final d = Directory(path);
-    if (!await d.exists()) return false;
-    await d.delete(recursive: true);
-    return true;
+  Future<void> _fsAppendFile(String path, String data) {
+    return _preferRust<void>(
+      () => RustCore.writeFile(path, data, append: true),
+      () async {
+        final f = File(path);
+        await f.parent.create(recursive: true);
+        await f.writeAsString(data, mode: FileMode.append);
+      },
+    );
   }
 
-  Future<bool> _fsExists(String path) async {
-    if (await File(path).exists()) return true;
-    if (await Directory(path).exists()) return true;
-    return false;
-  }
-
-  Future<List<Map<String, Object>>> _fsListDir(String path) async {
-    final dir = Directory(path);
-    if (!await dir.exists()) return [];
-    final out = <Map<String, Object>>[];
-    await for (final entity in dir.list(followLinks: false)) {
-      out.add({
-        'name': entity.path.split('/').last,
-        'path': entity.path,
-        'isDir': entity is Directory,
-      });
-    }
-    return out;
-  }
-
-  Future<void> _fsCopy(String from, String to) async {
-    final src = File(from);
-    if (await src.exists()) {
-      await Directory(to).parent.create(recursive: true);
-      await src.copy(to);
-    } else {
-      // Copy directory recursively
-      final srcDir = Directory(from);
-      if (!await srcDir.exists()) return;
-      await for (final entity in srcDir.list(recursive: true)) {
-        final rel = entity.path.substring(srcDir.path.length + 1);
-        final dstPath = '$to/$rel';
-        if (entity is Directory) {
-          await Directory(dstPath).create(recursive: true);
-        } else if (entity is File) {
-          await Directory(dstPath).parent.create(recursive: true);
-          await File(entity.path).copy(dstPath);
+  Future<bool> _fsDelete(String path) {
+    return _preferRust<bool>(
+      () => RustCore.delete(path, recursive: true),
+      () async {
+        final type = await FileSystemEntity.type(path);
+        if (type == FileSystemEntityType.notFound) return false;
+        if (type == FileSystemEntityType.directory) {
+          await Directory(path).delete(recursive: true);
+        } else {
+          await File(path).delete();
         }
-      }
-    }
+        return true;
+      },
+    );
   }
 
-  Future<void> _fsMove(String from, String to) async {
-    final type = await FileSystemEntity.type(from);
-    if (type == FileSystemEntityType.file) {
-      await File(from).rename(to);
-    } else if (type == FileSystemEntityType.directory) {
-      await Directory(from).rename(to);
-    }
+  Future<bool> _fsDeleteFile(String path) {
+    return _preferRust<bool>(
+      () => RustCore.deleteFile(path),
+      () async {
+        final f = File(path);
+        if (!await f.exists()) return false;
+        await f.delete();
+        return true;
+      },
+    );
   }
 
-  Future<Map<String, Object>?> _fsStat(String path) async {
-    final f = File(path);
-    if (!await f.exists()) return null;
-    final stat = await f.stat();
-    return {
-      'size': stat.size,
-      'modified': stat.modified.toIso8601String(),
-      'created': stat.changed.toIso8601String(),
-      'isFile': stat.type == FileSystemEntityType.file,
-      'isDir': stat.type == FileSystemEntityType.directory,
-    };
+  Future<void> _fsCreateDir(String path) {
+    return _preferRust<void>(
+      () async {
+        await RustCore.createDir(path);
+      },
+      () async {
+        await Directory(path).create(recursive: true);
+      },
+    );
+  }
+
+  Future<bool> _fsDeleteDir(String path) {
+    return _preferRust<bool>(
+      () => RustCore.deleteDir(path),
+      () async {
+        final d = Directory(path);
+        if (!await d.exists()) return false;
+        await d.delete(recursive: true);
+        return true;
+      },
+    );
+  }
+
+  Future<bool> _fsExists(String path) {
+    return _preferRust<bool>(
+      () => RustCore.exists(path),
+      () async {
+        if (await File(path).exists()) return true;
+        if (await Directory(path).exists()) return true;
+        return false;
+      },
+    );
+  }
+
+  Future<List<Map<String, Object>>> _fsListDir(String path) {
+    return _preferRust<List<Map<String, Object>>>(
+      () => RustCore.listDir(path),
+      () async {
+        final dir = Directory(path);
+        if (!await dir.exists()) return [];
+        final out = <Map<String, Object>>[];
+        await for (final entity in dir.list(followLinks: false)) {
+          out.add({
+            'name': entity.path.split('/').last,
+            'path': entity.path,
+            'isDir': entity is Directory,
+          });
+        }
+        return out;
+      },
+    );
+  }
+
+  Future<void> _fsCopy(String from, String to) {
+    return _preferRust<void>(
+      () async {
+        await RustCore.copy(from, to);
+      },
+      () async {
+        final src = File(from);
+        if (await src.exists()) {
+          await Directory(to).parent.create(recursive: true);
+          await src.copy(to);
+        } else {
+          // Copy directory recursively
+          final srcDir = Directory(from);
+          if (!await srcDir.exists()) return;
+          await for (final entity in srcDir.list(recursive: true)) {
+            final rel = entity.path.substring(srcDir.path.length + 1);
+            final dstPath = '$to/$rel';
+            if (entity is Directory) {
+              await Directory(dstPath).create(recursive: true);
+            } else if (entity is File) {
+              await Directory(dstPath).parent.create(recursive: true);
+              await File(entity.path).copy(dstPath);
+            }
+          }
+        }
+      },
+    );
+  }
+
+  Future<void> _fsMove(String from, String to) {
+    return _preferRust<void>(
+      () async {
+        await RustCore.move(from, to);
+      },
+      () async {
+        final type = await FileSystemEntity.type(from);
+        if (type == FileSystemEntityType.file) {
+          await File(from).rename(to);
+        } else if (type == FileSystemEntityType.directory) {
+          await Directory(from).rename(to);
+        }
+      },
+    );
+  }
+
+  Future<Map<String, Object>?> _fsStat(String path) {
+    return _preferRust<Map<String, Object>?>(
+      () => RustCore.stat(path),
+      () async {
+        final f = File(path);
+        if (!await f.exists()) return null;
+        final stat = await f.stat();
+        return {
+          'size': stat.size,
+          'modified': stat.modified.toIso8601String(),
+          'created': stat.changed.toIso8601String(),
+          'isFile': stat.type == FileSystemEntityType.file,
+          'isDir': stat.type == FileSystemEntityType.directory,
+        };
+      },
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -495,6 +574,11 @@ class PluginSandbox {
     final results = <String>[];
     final regex = _globToRegExp(pattern);
     if (!await root.exists()) return results;
+    if (RustCore.isAvailable) {
+      try {
+        return await RustCore.findFiles(root.path, pattern, limit: 1000);
+      } catch (_) {}
+    }
     await for (final entity in root.list(recursive: true, followLinks: false)) {
       if (entity is! File) continue;
       final rel = entity.path.substring(root.path.length + 1);

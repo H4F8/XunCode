@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'file_service.dart';
 import 'http_client.dart';
+import 'rust_core.dart';
 
 const _kEmbeddedRootfsAsset = 'assets/rootfs';
 
@@ -175,6 +176,16 @@ class TerminalBridge {
     void Function(double progress, String stage)? onProgress,
   ) async {
     onProgress?.call(0.15, 'Extracting Alpine');
+    if (RustCore.isAvailable) {
+      try {
+        await _wipeRootfs(root);
+        await RustCore.extractArchive(gzPath, root);
+        if (await isRootfsHealthy(root)) {
+          onProgress?.call(1.0, 'Extracting Alpine');
+          return;
+        }
+      } catch (_) {}
+    }
     for (final flags in const ['-xozf', '-xzf', '-xf']) {
       await _wipeRootfs(root);
       try {
