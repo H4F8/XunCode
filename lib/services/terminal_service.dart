@@ -45,6 +45,7 @@ class TerminalBridge {
 
   /// Внутренний app-private tmp (filesDir/tmp): поддерживает симлинки.
   static Future<String> _internalTmpDir() async {
+    // PRoot-каталоги создаются при установке rootfs и в native-слое.
     try {
       final p = await _method.invokeMethod<String>('internalTmpDir');
       if (p != null && p.isNotEmpty) {
@@ -55,22 +56,6 @@ class TerminalBridge {
     } catch (_) {}
     await FileService.ensureLayout();
     final d = Directory(FileService.tmpDir);
-    if (!await d.exists()) await d.create(recursive: true);
-    return d.path;
-  }
-
-  /// Отдельный tmp для PRoot (распаковка загрузчика и пр.).
-  static Future<String> _prootTmpDir() async {
-    try {
-      final p = await _method.invokeMethod<String>('prootTmpDir');
-      if (p != null && p.isNotEmpty) {
-        final d = Directory(p);
-        if (!await d.exists()) await d.create(recursive: true);
-        return p;
-      }
-    } catch (_) {}
-    final base = await _internalTmpDir();
-    final d = Directory('$base/proot-tmp');
     if (!await d.exists()) await d.create(recursive: true);
     return d.path;
   }
@@ -486,7 +471,6 @@ class TerminalSession {
   int cols;
   int rows;
   StreamSubscription? _sub;
-  bool _closed = false;
   bool _ready = false;
   final _output = StreamController<String>.broadcast();
 
@@ -557,7 +541,6 @@ class TerminalSession {
   }
 
   Future<void> kill() async {
-    _closed = true;
     _ready = false;
     runCatching(() => _sub?.cancel());
     _sub = null;

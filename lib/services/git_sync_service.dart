@@ -241,7 +241,7 @@ class GitSyncService {
         );
       }
       final defData = _data(defRefRes);
-      final defSha = (defData is Map ? (defData['object'] as Map?)?['sha']?.toString() : null);
+      final defSha = _shaOfRef(defData);
       if (targetBranch != defaultBranch && defSha != null) {
         // Создаём новую ветку от default-ветки.
         final createRes = await dio.post(
@@ -253,7 +253,7 @@ class GitSyncService {
           final again = await dio
               .get('/repos/$owner/$repo/git/ref/heads/${_encBranch(targetBranch)}');
           final againData = _data(again);
-          final sha = (againData as Map)['object']?['sha']?.toString();
+          final sha = _shaOfRef(againData) ?? defSha;
           final tree = await _treeShaForCommit(dio, owner, repo, sha);
           return _RemoteHead(
             branch: targetBranch,
@@ -283,8 +283,7 @@ class GitSyncService {
     }
 
     final refData = _data(refRes);
-    final headSha =
-        (refData is Map ? (refData['object'] as Map?)?['sha']?.toString() : null);
+    final headSha = _shaOfRef(refData);
     if (headSha == null) {
       throw GitSyncException('GitHub returned no branch head');
     }
@@ -296,6 +295,13 @@ class GitSyncService {
       treeSha: treeSha,
       empty: false,
     );
+  }
+
+  static String? _shaOfRef(dynamic refData) {
+    if (refData is! Map) return null;
+    final obj = refData['object'];
+    if (obj is! Map) return null;
+    return obj['sha']?.toString();
   }
 
   static Future<String?> _treeShaForCommit(

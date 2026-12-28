@@ -148,7 +148,7 @@ void main() {
       await TerminalBridge.extractRootfsArchive(gzPath, tarPath, rootPath, null);
 
       expect(await TerminalBridge.isRootfsHealthy(rootPath), isTrue);
-      expect(await FileSystemEntity.isSymbolicLink('$rootPath/bin/sh'), isTrue);
+      expect(await FileSystemEntity.isLink('$rootPath/bin/sh'), isTrue);
     });
 
     test('reports progress during extraction', () async {
