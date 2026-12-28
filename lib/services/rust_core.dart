@@ -262,4 +262,53 @@ class RustCore {
     });
     return result?.toString() ?? '';
   }
+
+  // -- Embedded plugin runtime (Android native engine) ----------------------
+  static Future<void> pluginLoad(String pluginId, String code) async {
+    await _invoke('plugin.load', {'pluginId': pluginId, 'code': code});
+  }
+
+  static Future<void> pluginDispose(String pluginId) async {
+    await _invoke('plugin.dispose', {'pluginId': pluginId});
+  }
+
+  static Future<Map<String, dynamic>> pluginPoll(String pluginId) async {
+    final result = await _invoke('plugin.poll', {'pluginId': pluginId});
+    return _asMap(result, 'plugin.poll');
+  }
+
+  static Future<void> pluginRespond({
+    required String pluginId,
+    required int callId,
+    required bool ok,
+    Object? value,
+    String? error,
+  }) async {
+    await _invoke('plugin.respond', {
+      'pluginId': pluginId,
+      'callId': callId,
+      'ok': ok,
+      'value': value,
+      'error': error,
+    });
+  }
+
+  static Future<void> pluginFireHook(
+    String pluginId,
+    String name,
+    Object? payload,
+  ) async {
+    await _invoke('plugin.fireHook', {
+      'pluginId': pluginId,
+      'name': name,
+      'payload': payload,
+    });
+  }
+
+  static Future<void> pluginRunCommand(String pluginId, String commandId) async {
+    await _invoke('plugin.runCommand', {
+      'pluginId': pluginId,
+      'commandId': commandId,
+    });
+  }
 }

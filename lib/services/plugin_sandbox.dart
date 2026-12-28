@@ -34,6 +34,10 @@ class PluginSandbox {
   InAppWebViewController? _ctrl;
   final _registeredCommands = <String>{};
   final _ready = Completer<void>();
+  bool _nativeMode = false;
+  Future<void>? _pumpTask;
+  bool _disposed = false;
+  String? _nativeError;
 
   PluginSandbox({
     required this.plugin,
@@ -46,6 +50,29 @@ class PluginSandbox {
 
   Future<void> load() async {
     final code = await PluginService.readPluginCode(plugin);
+    if (RustCore.isAvailable) {
+      try {
+        await RustCore.pluginLoad(plugin.id, code);
+        _nativeMode = true;
+        _nativeError = null;
+        _pumpTask = _pumpLoop();
+        // Give the runtime a moment to load/register commands / report error.
+        final deadline = DateTime.now().add(const Duration(milliseconds: 3000));
+        while (DateTime.now().isBefore(deadline)) {
+          if (_nativeError != null) throw Exception(_nativeError);
+          if (_registeredCommands.isNotEmpty) break;
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+        }
+        if (_nativeError != null) throw Exception(_nativeError);
+        if (!_ready.isCompleted) _ready.complete();
+        return _ready.future;
+      } catch (_) {
+        _nativeMode = false;
+        _nativeError = null;
+        try { await RustCore.pluginDispose(plugin.id); } catch (_) {}
+        // Fall back to WebView sandbox below.
+      }
+    }
     final html = _bootstrapHtml(plugin.id, code);
     _headless = HeadlessInAppWebView(
       initialData: InAppWebViewInitialData(
@@ -73,6 +100,13 @@ class PluginSandbox {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
+    if (_nativeMode) {
+      try {
+        await RustCore.pluginDispose(plugin.id);
+      } catch (_) {}
+      return;
+    }
     try {
       await _headless?.dispose();
     } catch (_) {}
@@ -82,6 +116,12 @@ class PluginSandbox {
 
   Future<void> executeCommand(String id) async {
     if (!_registeredCommands.contains(id)) return;
+    if (_nativeMode) {
+      try {
+        await RustCore.pluginRunCommand(plugin.id, id);
+      } catch (_) {}
+      return;
+    }
     await _ctrl?.evaluateJavascript(
       source: 'window.__plugin_run_command && window.__plugin_run_command(${jsonEncode(id)})',
     );
@@ -149,6 +189,60 @@ class PluginSandbox {
         return;
       }
       throw Exception('Permission denied: $required (request it in plugin.json permissions[])');
+    }
+  }
+
+  void _syncNativeCommands(Map<String, dynamic> ev) {
+    final cmds = ev['commands'];
+    if (cmds is List) {
+      _registeredCommands
+        ..clear()
+        ..addAll(cmds.map((e) => e.toString()).where((e) => e.isNotEmpty));
+    }
+  }
+
+  Future<void> _handleNativeHostCall(Map<String, dynamic> ev) async {
+    final callId = (ev['callId'] as num?)?.toInt() ?? 0;
+    final method = ev['method']?.toString() ?? '';
+    final params = ev['params'] is Map
+        ? Map<String, dynamic>.from(ev['params'] as Map)
+        : <String, dynamic>{};
+    try {
+      final value = await _dispatch(method, params);
+      await RustCore.pluginRespond(
+        pluginId: plugin.id,
+        callId: callId,
+        ok: true,
+        value: value,
+      );
+    } catch (e) {
+      await RustCore.pluginRespond(
+        pluginId: plugin.id,
+        callId: callId,
+        ok: false,
+        error: e.toString(),
+      );
+    }
+  }
+
+  Future<void> _pumpLoop() async {
+    while (!_disposed && _nativeMode) {
+      try {
+        final ev = await RustCore.pluginPoll(plugin.id);
+        _syncNativeCommands(ev);
+        final state = ev['state']?.toString();
+        if (state == 'host_call') {
+          await _handleNativeHostCall(ev);
+          continue;
+        }
+        if (state == 'error' || state == 'dead') {
+          _nativeError = ev['error']?.toString() ?? 'native plugin error';
+          return;
+        }
+      } catch (e) {
+        // Keep loop alive; transient bridge errors shouldn't kill UI.
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 40));
     }
   }
 
@@ -840,6 +934,12 @@ class PluginSandbox {
   // JS bootstrap, hook firing, public helpers
   // ─────────────────────────────────────────────────────────────────────────
   Future<void> fireHook(String name, [Object? data]) async {
+    if (_nativeMode) {
+      try {
+        await RustCore.pluginFireHook(plugin.id, name, data);
+      } catch (_) {}
+      return;
+    }
     await _ctrl?.evaluateJavascript(
       source:
           'window.__plugin_fire_hook && window.__plugin_fire_hook(${jsonEncode(name)}, ${jsonEncode(data)})',
