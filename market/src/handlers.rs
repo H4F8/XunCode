@@ -575,10 +575,13 @@ pub async fn admin_submit(
                             let b64: String = content.chars().filter(|c| !c.is_whitespace()).collect();
                             use base64::Engine as _;
                             let bytes = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
-                            serde_json::from_slice::<Value>(&bytes).ok()
+                            let text = String::from_utf8(bytes).ok()?;
+                            let text = text.trim_start_matches('\u{feff}');
+                            serde_json::from_str::<Value>(text).ok()
                         })
                     } else {
-                        serde_json::from_str::<Value>(&body_text).ok()
+                        let text = body_text.trim_start_matches('\u{feff}');
+                        serde_json::from_str::<Value>(text).ok()
                     };
                     if let Some(j) = parsed {
                         if j.is_object() {
