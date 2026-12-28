@@ -63,6 +63,7 @@ pub fn api_router(store: Store) -> Router {
         .route("/api/admin/approve", axum::routing::post(handlers::admin_approve))
         .route("/api/admin/reject", axum::routing::post(handlers::admin_reject))
         .route("/api/admin/submit", axum::routing::post(handlers::admin_submit))
+        .route("/api/admin/refresh-plugins", get(handlers::admin_refresh_plugins).post(handlers::admin_refresh_plugins))
         .route("/api/ideas/list", get(handlers::ideas_list))
         .route("/api/ideas/submit", axum::routing::post(handlers::ideas_submit))
         .route("/api/ideas/delete", axum::routing::post(handlers::ideas_delete))

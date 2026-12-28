@@ -668,6 +668,135 @@ pub async fn admin_submit(
 
 // ── Ideas ──────────────────────────────────────────────────────────────────
 
+fn is_cron_authorized(headers: &HeaderMap) -> bool {
+    let Some(secret) = env_non_empty("CRON_SECRET") else { return false; };
+    let auth = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    auth == format!("Bearer {}", secret)
+}
+
+async fn fetch_repo_manifest(client: &reqwest::Client, github_url: &str) -> Option<Value> {
+    let rest = github_url
+        .trim()
+        .trim_end_matches(".git")
+        .trim_end_matches('/')
+        .strip_prefix("https://github.com/")?;
+    let parts: Vec<&str> = rest.split('/').collect();
+    if parts.len() != 2 || parts[0].is_empty() || parts[1].is_empty() { return None; }
+    let owner = parts[0];
+    let repo = parts[1];
+    for branch in ["main", "master"] {
+        let candidates = [
+            format!("https://raw.githubusercontent.com/{}/{}/{}/plugin.json", owner, repo, branch),
+            format!("https://github.com/{}/{}/raw/{}/plugin.json", owner, repo, branch),
+            format!("https://cdn.jsdelivr.net/gh/{}/{}@{}/plugin.json", owner, repo, branch),
+            format!("https://api.github.com/repos/{}/{}/contents/plugin.json?ref={}", owner, repo, branch),
+        ];
+        for url in candidates.iter() {
+            let resp = client.get(url)
+                .header("user-agent", "xuncode-market")
+                .header("accept", "application/vnd.github+json")
+                .send()
+                .await;
+            let Ok(r) = resp else { continue; };
+            if !r.status().is_success() { continue; }
+            let body_text = r.text().await.unwrap_or_default();
+            let parsed: Option<Value> = if url.contains("api.github.com/repos/") {
+                serde_json::from_str::<Value>(&body_text).ok().and_then(|j| {
+                    let content = j.get("content").and_then(|v| v.as_str()).unwrap_or("");
+                    let b64: String = content.chars().filter(|c| !c.is_whitespace()).collect();
+                    use base64::Engine as _;
+                    let bytes = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
+                    let text = String::from_utf8(bytes).ok()?;
+                    let text = text.trim_start_matches('\u{feff}');
+                    serde_json::from_str::<Value>(text).ok()
+                })
+            } else {
+                let text = body_text.trim_start_matches('\u{feff}');
+                serde_json::from_str::<Value>(text).ok()
+            };
+            if let Some(j) = parsed {
+                if j.is_object() { return Some(j); }
+            }
+        }
+    }
+    None
+}
+
+pub async fn admin_refresh_plugins(
+    State(store): State<AppState>,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Response {
+    let body = parse_body(&bytes);
+    let admin_ok = check_admin(&store.http_client(), &headers, Some(&body)).await.is_ok();
+    if !admin_ok && !is_cron_authorized(&headers) {
+        return err(StatusCode::UNAUTHORIZED, "admin or cron auth required");
+    }
+
+    let plugins_val = match store.read_json("plugins.json", json!([])).await {
+        Ok(v) => v,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    };
+    let mut plugins = plugins_val.as_array().cloned().unwrap_or_default();
+    let client = store.http_client();
+    let mut updated = 0usize;
+    let mut checked = 0usize;
+
+    for p in plugins.iter_mut() {
+        let Some(obj) = p.as_object_mut() else { continue; };
+        let Some(github_url) = obj.get("githubUrl").and_then(|v| v.as_str()).map(|s| s.to_string()) else { continue; };
+        checked += 1;
+        let Some(manifest) = fetch_repo_manifest(&client, &github_url).await else { continue; };
+        let mut changed = false;
+        if let Some(v) = manifest.get("version").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+            if obj.get("version").and_then(|x| x.as_str()) != Some(v) {
+                obj.insert("version".into(), json!(v));
+                changed = true;
+            }
+        }
+        if let Some(name) = manifest.get("name").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+            if obj.get("name").and_then(|x| x.as_str()) != Some(name) {
+                obj.insert("name".into(), json!(name));
+                changed = true;
+            }
+        }
+        let desc = manifest.get("description").or_else(|| manifest.get("desc")).and_then(|v| v.as_str());
+        if let Some(desc) = desc {
+            if obj.get("description").and_then(|x| x.as_str()) != Some(desc) {
+                obj.insert("description".into(), json!(desc));
+                changed = true;
+            }
+        }
+        if let Some(tags) = manifest.get("tags").filter(|v| v.is_array()) {
+            if obj.get("tags") != Some(tags) {
+                obj.insert("tags".into(), tags.clone());
+                changed = true;
+            }
+        }
+        if let Some(perms) = manifest.get("permissions").filter(|v| v.is_array()) {
+            if obj.get("permissions") != Some(perms) {
+                obj.insert("permissions".into(), perms.clone());
+                changed = true;
+            }
+        }
+        if changed {
+            obj.insert("updatedAt".into(), json!(iso_now()));
+            updated += 1;
+        }
+    }
+
+    if updated > 0 {
+        if let Err(e) = store.write_json("plugins.json", &Value::Array(plugins)).await {
+            return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("persist failed: {}", e));
+        }
+    }
+
+    json_response(StatusCode::OK, json!({"ok": true, "checked": checked, "updated": updated}))
+}
+
 pub async fn ideas_list(State(store): State<AppState>) -> Response {
     let list = match store.read_json("ideas.json", json!([])).await {
         Ok(v) => v,

@@ -1,6 +1,9 @@
-{
+﻿{
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     { "source": "/(.*)", "destination": "/api/axum" }
+  ],
+  "crons": [
+    { "path": "/api/admin/refresh-plugins", "schedule": "0 0 * * *" }
   ]
 }
