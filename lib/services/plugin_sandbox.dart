@@ -35,7 +35,6 @@ class PluginSandbox {
   final _registeredCommands = <String>{};
   final _ready = Completer<void>();
   bool _nativeMode = false;
-  Future<void>? _pumpTask;
   bool _disposed = false;
   String? _nativeError;
 
@@ -55,7 +54,7 @@ class PluginSandbox {
         await RustCore.pluginLoad(plugin.id, code);
         _nativeMode = true;
         _nativeError = null;
-        _pumpTask = _pumpLoop();
+        unawaited(_pumpLoop());
         // Give the runtime a moment to load/register commands / report error.
         final deadline = DateTime.now().add(const Duration(milliseconds: 3000));
         while (DateTime.now().isBefore(deadline)) {
