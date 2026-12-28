@@ -18,7 +18,7 @@ XunCode is a native Android code editor that brings a desktop-like editing exper
 - **Project sidebar** — browse the projects directory, open files, and navigate the workspace.
 
 ### Terminal (native Rust engine)
-- **Rust PTY core** — `mobile_core/` is compiled to `libxuncode_core.so` and loaded via JNI. It opens a real PTY (`posix_openpt` + `fork`/`setsid`/`TIOCSCTTY`), pumps raw bytes without `BufferedReader`/char decoding, decodes UTF-8 incrementally and resizes with `TIOCSWINSZ` + `SIGWINCH`. No AXS server, no WebSocket relay, no artificial startup sleeps.
+- **Rust PTY core** — [`xuncode-core`](https://github.com/H4F8/xuncode-core) (checked out as the `mobile_core/` submodule) is compiled to `libxuncode_core.so` and loaded via JNI. It opens a real PTY (`posix_openpt` + `fork`/`setsid`/`TIOCSCTTY`), pumps raw bytes without `BufferedReader`/char decoding, decodes UTF-8 incrementally and resizes with `TIOCSWINSZ` + `SIGWINCH`. No AXS server, no WebSocket relay, no artificial startup sleeps.
 - **proot + Alpine Linux** — a full user-space Linux environment (no root required), started by the Rust engine with the bundled `libproot.so` and loaders.
 - **Fallback shell** — if Alpine is not installed or PRoot fails, the app falls back to `/system/bin/sh` (also over a PTY).
 - **Multiple tabs** — open several terminal sessions at once.
@@ -78,8 +78,10 @@ Download the latest APKs from [GitHub Releases](https://github.com/H4F8/XunCode/
 ## Build from source
 
 ```sh
-git clone https://github.com/H4F8/XunCode.git
+git clone --recursive https://github.com/H4F8/XunCode.git
 cd XunCode
+# If the repository was cloned without --recursive:
+# git submodule update --init --recursive
 
 # Bundle Monaco Editor assets
 npm install && npm run build:monaco
@@ -148,7 +150,7 @@ XunCode/
 ├── docs/               # Plugin API documentation
 ├── lib/                # Dart/Flutter source code
 ├── market/             # Rust marketplace backend (axum on Vercel + Upstash Redis)
-├── mobile_core/        # Rust native terminal core (PTY + proot launcher, JNI)
+├── mobile_core/        # Submodule: H4F8/xuncode-core (Rust core: PTY, fs/search, archives)
 ├── scripts/            # Monaco bundling and build helpers
 ├── test/               # Flutter unit tests
 ├── .github/workflows/  # GitHub Actions CI

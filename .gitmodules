@@ -1,0 +1,3 @@
+[submodule "mobile_core"]
+	path = mobile_core
+	url = https://github.com/H4F8/xuncode-core.git
