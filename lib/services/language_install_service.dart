@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/language.dart';
 import 'file_service.dart';
 import 'http_client.dart';
+import 'terminal_service.dart';
 
 typedef ProgressCb = void Function(double progress, String stage);
 
@@ -105,6 +106,13 @@ class LanguageInstallService extends ChangeNotifier {
   /// Скачивает архив языка и распаковывает в `<privateRoot>/languages/<id>/`.
   /// Поддерживает `.tar.gz` / `.tgz`, `.tar.xz`, `.tar`, `.zip`. Идемпотентно:
   /// если уже установлен — возвращает true сразу.
+  /// Скачивает архив языка и распаковывает в `<privateRoot>/languages/<id>/`.
+  /// Поддерживает `.tar.gz` / `.tgz`, `.tar.xz`, `.tar`, `.zip`.
+  /// Если уже установлено — вернёт true сразу.
+  ///
+  /// Сначала пробует установку через Rust PTY (host shell) — скачивание/распаковка
+  /// выполняются нативными инструментами (busybox/wget/curl + tar), без OOM в Dart.
+  /// Если PTY-путь недоступен, падает обратно на Dart download + extract.
   Future<bool> install(Language lang, {ProgressCb? onProgress}) async {
     final dir = Directory(installPathOf(lang.id));
     if (await isInstalled(lang.id)) return true;
@@ -115,7 +123,31 @@ class LanguageInstallService extends ChangeNotifier {
     }
     await dir.create(recursive: true);
 
-    final archivePath = '${FileService.tmpDir}/${lang.id}.archive';
+    try {
+      await _installViaPty(lang, dir, onProgress);
+    } catch (ptyErr) {
+      // Fallback: старый Dart-путь (скачивание в файл + распаковка).
+      try {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      } catch (_) {}
+      await dir.create(recursive: true);
+      await _installViaDart(lang, dir, onProgress, ptyErr);
+    }
+
+    final marker = File('${dir.path}/installed.json');
+    await marker.writeAsString(jsonEncode(lang.toJson()));
+    onProgress?.call(1.0, 'Done');
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> _installViaDart(
+    Language lang,
+    Directory dir,
+    ProgressCb? onProgress,
+    Object ptyErr,
+  ) async {
+    final archivePath = _archivePathFor(lang);
     await _silent(() => File(archivePath).delete());
 
     onProgress?.call(0, 'Resolving');
@@ -132,15 +164,11 @@ class LanguageInstallService extends ChangeNotifier {
       );
     } catch (e) {
       await _silent(() => File(archivePath).delete());
-      throw 'Download failed: $e';
+      throw 'Download failed (PTY fallback also failed: $ptyErr): $e';
     }
 
     onProgress?.call(0, 'Extracting');
     try {
-      // Распаковка — самая дорогая операция (CPU + IO). Гоним её через
-      // compute() в отдельном изоляте, чтобы UI-поток оставался свободным.
-      // Таймаут 15 минут: rust/jdk тянутся и распаковываются на телефоне
-      // по несколько минут, прежние 120 с рвали установку на середине.
       await compute(_extractInIsolate, <String, String>{
         'archivePath': archivePath,
         'outDir': dir.path,
@@ -149,24 +177,95 @@ class LanguageInstallService extends ChangeNotifier {
           onTimeout: () => throw 'Extraction timed out (>15 min)');
       onProgress?.call(1.0, 'Extracting');
 
-      // Защита от «тихих» неудач: пустой результат = ошибка.
       final hasFiles =
           dir.existsSync() && dir.listSync(recursive: true).isNotEmpty;
       if (!hasFiles) throw 'Extraction produced no files';
     } catch (e) {
       await _silent(() => dir.delete(recursive: true));
-      throw 'Extraction failed: $e';
+      throw 'Extraction failed (PTY fallback also failed: $ptyErr): $e';
     } finally {
       await _silent(() => File(archivePath).delete());
     }
-
-    final marker = File('${dir.path}/installed.json');
-    await marker.writeAsString(jsonEncode(lang.toJson()));
-    onProgress?.call(1.0, 'Done');
-    notifyListeners();
-    return true;
   }
 
+  Future<void> _installViaPty(
+    Language lang,
+    Directory dir,
+    ProgressCb? onProgress,
+  ) async {
+    onProgress?.call(0.02, 'Starting PTY');
+
+    final archivePath = _archivePathFor(lang);
+    await _silent(() => File(archivePath).delete());
+    final statusPath = '${FileService.tmpDir}/lang-install-${lang.id}.status';
+    await _silent(() => File(statusPath).delete());
+
+    final lower = archivePath.toLowerCase();
+    final extractCmd = lower.endsWith('.zip')
+        ? "unzip -o '$archivePath' -d '${dir.path}'"
+        : (lower.endsWith('.tar.xz') || lower.endsWith('.txz'))
+            ? "tar -xJf '$archivePath' -C '${dir.path}' || tar -xf '$archivePath' -C '${dir.path}'"
+            : "tar -xzf '$archivePath' -C '${dir.path}' || tar -xf '$archivePath' -C '${dir.path}'";
+
+    final downloadCmd = [
+      "if command -v curl >/dev/null 2>&1; then curl -L --fail --retry 3 -o '$archivePath' '${lang.url}';",
+      "elif command -v wget >/dev/null 2>&1; then wget -O '$archivePath' '${lang.url}';",
+      "elif command -v busybox >/dev/null 2>&1; then busybox wget -O '$archivePath' '${lang.url}';",
+      "elif [ -x /system/bin/wget ]; then /system/bin/wget -O '$archivePath' '${lang.url}';",
+      "else echo '__XC_NO_DL__'; exit 127; fi",
+    ].join(' ');
+
+    final script = [
+      "( mkdir -p '${dir.path}'",
+      downloadCmd,
+      "echo __XC_STAGE__:extracting",
+      extractCmd,
+      "rm -f '$archivePath'",
+      "echo __XC_DONE__:0 ) || echo __XC_DONE__:$?",
+    ].join(' && ');
+    final session = await TerminalBridge.createUnsandboxed(
+      id: 'lang-${lang.id}-${DateTime.now().millisecondsSinceEpoch}',
+      cols: 80,
+      rows: 24,
+    );
+
+    final done = Completer<int>();
+    var sawExtracting = false;
+    final buf = StringBuffer();
+    final sub = session.output.listen((chunk) {
+      buf.write(chunk);
+      final all = buf.toString();
+      if (!sawExtracting && all.contains('__XC_STAGE__:extracting')) {
+        sawExtracting = true;
+        onProgress?.call(0.85, 'Extracting');
+      }
+      final m = RegExp(r'__XC_DONE__:(-?\d+)').firstMatch(all);
+      if (m != null && !done.isCompleted) {
+        done.complete(int.tryParse(m.group(1) ?? '1') ?? 1);
+      }
+      if (all.contains('__XC_NO_DL__') && !done.isCompleted) {
+        done.complete(127);
+      }
+      if (!sawExtracting) onProgress?.call(0.2, 'Downloading (PTY)');
+    });
+    try {
+      onProgress?.call(0.05, 'Downloading (PTY)');
+      await session.write('$script; echo __XC_DONE__:\$?\n');
+      final code = await done.future.timeout(const Duration(minutes: 20), onTimeout: () => -2);
+      if (code != 0) {
+        throw 'PTY install command failed (exit $code)';
+      }
+      final hasFiles = dir.existsSync() && dir.listSync(recursive: true).isNotEmpty;
+      if (!hasFiles) {
+        throw 'PTY install produced no files';
+      }
+    } finally {
+      await sub.cancel();
+      try { await session.kill(); } catch (_) {}
+      await _silent(() => File(archivePath).delete());
+      await _silent(() => File(statusPath).delete());
+    }
+  }
   Future<void> uninstall(String id) async {
     await _deleteInstallDir(id);
     notifyListeners();
@@ -199,6 +298,24 @@ class LanguageInstallService extends ChangeNotifier {
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────
+
+  String _archivePathFor(Language lang) {
+    final uri = Uri.tryParse(lang.url);
+    var name = (uri?.pathSegments.isNotEmpty ?? false)
+        ? uri!.pathSegments.last
+        : '${lang.id}.archive';
+    name = name.toLowerCase();
+    // Сохраняем реальное расширение, чтобы system tar / формат-детектор
+    // выбрали правильный путь (иначе .archive ломает распаковку больших tar.gz).
+    final hasKnownExt = name.endsWith('.tar.gz') ||
+        name.endsWith('.tgz') ||
+        name.endsWith('.tar.xz') ||
+        name.endsWith('.txz') ||
+        name.endsWith('.tar') ||
+        name.endsWith('.zip');
+    if (!hasKnownExt) name = '${lang.id}.archive';
+    return '${FileService.tmpDir}/$name';
+  }
 
   Future<void> _silent(Future<Object?> Function() block) async {
     try {
@@ -288,27 +405,105 @@ String _extractInIsolate(Map<String, String> args) {
 /// Пытается распаковать системным tar. Возвращает 'ok' при успехе,
 /// null — если tar недоступен или не справился (тогда fallback на Dart).
 String? _trySystemTar(String archivePath, String outDir, String lower) {
-  String flags;
-  if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) {
-    flags = '-xzf';
-  } else if (lower.endsWith('.tar.xz') || lower.endsWith('.txz')) {
-    flags = '-xJf'; // на Android xz обычно нет — уйдём в fallback
-  } else if (lower.endsWith('.tar')) {
-    flags = '-xf';
-  } else {
-    return null; // формат не для tar — сразу fallback (zip)
-  }
-  try {
-    final res = Process.runSync('tar', [flags, archivePath, '-C', outDir]);
-    if (res.exitCode == 0 &&
-        Directory(outDir).existsSync() &&
-        Directory(outDir).listSync().isNotEmpty) {
-      return 'ok';
+  final candidates = <List<String>>[];
+
+  void add(String flags) {
+    // Android app process PATH может не содержать tar; пробуем типичные пути.
+    for (final bin in const [
+      'tar',
+      '/system/bin/tar',
+      'toybox',
+      '/system/bin/toybox',
+      'busybox',
+      '/system/bin/busybox',
+    ]) {
+      if (bin == 'toybox' || bin == '/system/bin/toybox') {
+        candidates.add([bin, 'tar', flags, archivePath, '-C', outDir]);
+      } else {
+        candidates.add([bin, flags, archivePath, '-C', outDir]);
+      }
     }
-  } catch (_) {}
+  }
+
+  if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) {
+    add('-xzf');
+    add('-xf'); // fallback: tar сам определит gzip
+  } else if (lower.endsWith('.tar.xz') || lower.endsWith('.txz')) {
+    add('-xJf');
+    add('-xf');
+  } else if (lower.endsWith('.tar')) {
+    add('-xf');
+  } else if (lower.endsWith('.zip')) {
+    return null; // zip не tar
+  } else {
+    // Неизвестное расширение (.archive): пробуем по сигнатуре/наугад.
+    final magic = _sniffArchiveKind(archivePath);
+    if (magic == 'zip') return null;
+    if (magic == 'gzip' || magic == 'tar' || magic == 'unknown') {
+      add('-xzf');
+      add('-xf');
+    } else if (magic == 'xz') {
+      add('-xJf');
+      add('-xf');
+    }
+  }
+
+  for (final cmd in candidates) {
+    try {
+      final res = Process.runSync(cmd.first, cmd.skip(1).toList());
+      if (res.exitCode == 0 &&
+          Directory(outDir).existsSync() &&
+          Directory(outDir).listSync().isNotEmpty) {
+        return 'ok';
+      }
+    } catch (_) {}
+  }
   return null;
 }
 
+String _sniffArchiveKind(String path) {
+  try {
+    final raf = File(path).openSync();
+    try {
+      final header = raf.readSync(8);
+      if (header.length >= 2 && header[0] == 0x1f && header[1] == 0x8b) return 'gzip';
+      if (header.length >= 6 &&
+          header[0] == 0xFD &&
+          header[1] == 0x37 &&
+          header[2] == 0x7A &&
+          header[3] == 0x58 &&
+          header[4] == 0x5A &&
+          header[5] == 0x00) {
+        return 'xz';
+      }
+      if (header.length >= 4 &&
+          header[0] == 0x50 &&
+          header[1] == 0x4B &&
+          (header[2] == 0x03 || header[2] == 0x05 || header[2] == 0x07) &&
+          (header[3] == 0x04 || header[3] == 0x06 || header[3] == 0x08)) {
+        return 'zip';
+      }
+      // tar "ustar" magic at offset 257
+      try {
+        raf.setPositionSync(257);
+        final ustar = raf.readSync(5);
+        if (ustar.length == 5 &&
+            ustar[0] == 0x75 &&
+            ustar[1] == 0x73 &&
+            ustar[2] == 0x74 &&
+            ustar[3] == 0x61 &&
+            ustar[4] == 0x72) {
+          return 'tar';
+        }
+      } catch (_) {}
+      return 'unknown';
+    } finally {
+      raf.closeSync();
+    }
+  } catch (_) {
+    return 'unknown';
+  }
+}
 void _writeArchiveSync(Archive archive, String outDir) {
   final executables = <String>[];
   final links = <MapEntry<String, String>>[];

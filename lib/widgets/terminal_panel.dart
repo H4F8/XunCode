@@ -97,8 +97,19 @@ class _TerminalPanelState extends State<TerminalPanel> {
     super.dispose();
   }
 
+  void _reattachSubs() {
+    for (final tab in _tabs) {
+      tab.sub?.cancel();
+      tab.sub = tab.session.output.listen((chunk) => _route(tab, chunk));
+    }
+  }
+
   Future<void> _bootstrapIfNeeded() async {
-    if (TerminalStore.booted) return;
+    if (TerminalStore.booted) {
+      // Панель переоткрыли: WebView новый, а PTY-сессии живы — переподпишемся.
+      _reattachSubs();
+      return;
+    }
     TerminalStore.booted = true;
     final installed = await TerminalBridge.isAlpineInstalled();
     if (!installed) {
