@@ -95,7 +95,7 @@ class GitSyncService {
     var s = raw.trim();
     if (s.isEmpty) return null;
     s = s.replaceAll(RegExp(r'\.git$', caseSensitive: false), '');
-    s = s.replaceAll(RegExp(r'/$'), '');
+    s = s.replaceAll(RegExp(r'/+$'), '');
     String? owner;
     String? repo;
     final ssh = RegExp(r'^git@[^:]+:([^/]+)/(.+)$').firstMatch(s);
@@ -103,13 +103,21 @@ class GitSyncService {
       owner = ssh.group(1);
       repo = ssh.group(2);
     } else {
-      final uri = Uri.tryParse(s.contains('://') ? s : 'https://$s');
+      final hasScheme = s.contains('://');
+      final uri = Uri.tryParse(hasScheme ? s : 'https://$s');
       if (uri == null) return null;
       final segs = uri.pathSegments.where((e) => e.isNotEmpty).toList();
-      // Для «github.com/owner/repo» без схемы host=github.com, path=[owner, repo].
-      if (segs.length < 2) return null;
-      owner = segs[0];
-      repo = segs[1];
+      if (segs.length >= 2) {
+        // https://github.com/owner/repo, github.com/owner/repo, owner/repo/...
+        owner = segs[0];
+        repo = segs[1];
+      } else if (!hasScheme && segs.length == 1 && uri.host.isNotEmpty) {
+        // Короткая запись owner/repo: Uri разбирает owner как host.
+        owner = uri.host;
+        repo = segs[0];
+      } else {
+        return null;
+      }
     }
     if (owner == null || repo == null) return null;
     if (!RegExp(r'^[A-Za-z0-9_.-]+$').hasMatch(owner) ||

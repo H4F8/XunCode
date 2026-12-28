@@ -387,7 +387,7 @@ class _RelayConnection {
         _close();
       }
     };
-    tunnel.onClosed = _close;
+    tunnel.onClosed = _closeFromUpstream;
 
     if (isConnect) {
       _writeClient(latin1.encode('HTTP/1.1 200 Connection Established\r\n\r\n'));
@@ -434,6 +434,24 @@ class _RelayConnection {
   void _writeClient(List<int> bytes) {
     try {
       client.add(bytes);
+    } catch (_) {}
+  }
+
+  /// Апстрим закрыл соединение (обычная ситуация для `Connection: close`):
+  /// сначала дожидаемся отправки уже принятых байт клиенту, и только потом
+  /// закрываем его сокет. Иначе ответ обрывается на полуслове.
+  Future<void> _closeFromUpstream() async {
+    if (_closed) return;
+    _closed = true;
+    _clientSub?.cancel();
+    try {
+      await client.flush();
+    } catch (_) {}
+    try {
+      await client.close();
+    } catch (_) {}
+    try {
+      client.destroy();
     } catch (_) {}
   }
 
