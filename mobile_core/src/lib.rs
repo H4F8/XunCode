@@ -167,7 +167,7 @@ fn jstr(env: &mut JNIEnv, s: &JString) -> String {
 
 // ── Session management ─────────────────────────────────────────────────────
 
-fn spawn_tracked<P>(id: String, options: PtyOptions, post_spawn: P) -> bool
+fn spawn_tracked<P>(id: String, options: PtyOptions, mut post_spawn: P) -> bool
 where
     P: FnMut(&str) -> Option<String>,
 {
