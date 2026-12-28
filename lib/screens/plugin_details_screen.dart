@@ -211,7 +211,7 @@ class _PluginDetailsScreenState extends State<PluginDetailsScreen> {
               : ElevatedButton.icon(
                   onPressed: _installed ? _uninstall : _install,
                   icon: Icon(_installed ? Icons.delete_outline : Icons.download, size: 16),
-                  label: Text(_installed ? 'Uninstall' : 'Install'),
+                  label: Text(_installed ? 'Скачано' : 'Скачать'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _installed ? VscodeTheme.red : VscodeTheme.accent,
                     foregroundColor: Colors.white,

@@ -733,15 +733,7 @@ class _PluginCard extends StatelessWidget {
                       color: VscodeTheme.fgMuted, fontSize: 11)),
               const Spacer(),
               if (installed)
-                IconButton(
-                  onPressed: onUninstall,
-                  icon: const Icon(Icons.check_circle, size: 18),
-                  color: VscodeTheme.green,
-                  tooltip: 'Uninstall',
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 28, minHeight: 28),
-                )
+                const _InstalledBadge()
               else
                 IconButton(
                   onPressed: onInstall,
@@ -804,7 +796,7 @@ class _InstalledBadge extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(Icons.check, size: 10, color: VscodeTheme.green),
         const SizedBox(width: 4),
-        Text('Installed',
+        Text('Скачано',
             style: TextStyle(
                 color: VscodeTheme.green,
                 fontSize: 10,
