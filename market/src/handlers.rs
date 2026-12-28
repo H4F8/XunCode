@@ -546,15 +546,20 @@ pub async fn admin_submit(
             format!("https://raw.githubusercontent.com/{}/{}/{}/plugin.json", owner, repo, branch),
             format!("https://github.com/{}/{}/raw/{}/plugin.json", owner, repo, branch),
             format!("https://cdn.jsdelivr.net/gh/{}/{}@{}/plugin.json", owner, repo, branch),
+            format!("https://api.github.com/repos/{}/{}/contents/plugin.json?ref={}", owner, repo, branch),
         ];
         let mut branch_not_found = false;
         for (idx, url) in candidates.iter().enumerate() {
-            let resp = client.get(url).send().await;
+            let resp = client.get(url)
+                .header("user-agent", "xuncode-market")
+                .header("accept", "application/vnd.github+json")
+                .send()
+                .await;
             match resp {
                 Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND => {
-                    // 404 от raw.githubusercontent.com авторитетен (файл/ветка нет).
+                    // 404 от raw.githubusercontent.com / GitHub API авторитетен (файл/ветка нет).
                     // 404 от jsDelivr может означать "ещё не проиндексирован" — не считаем финальным.
-                    if idx == 0 {
+                    if idx == 0 || url.contains("api.github.com/repos/") {
                         branch_not_found = true;
                         break;
                     }
@@ -562,7 +567,19 @@ pub async fn admin_submit(
                 }
                 Ok(r) if r.status().is_success() => {
                     last_status = Some(r.status().as_u16());
-                    if let Ok(j) = r.json::<Value>().await {
+                    let parsed: Option<Value> = if url.contains("api.github.com/repos/") {
+                        // GitHub contents API: { content: base64, encoding: "base64", ... }
+                        r.json::<Value>().await.ok().and_then(|j| {
+                            let content = j.get("content").and_then(|v| v.as_str()).unwrap_or("");
+                            let b64: String = content.chars().filter(|c| !c.is_whitespace()).collect();
+                            use base64::Engine as _;
+                            let bytes = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
+                            serde_json::from_slice::<Value>(&bytes).ok()
+                        })
+                    } else {
+                        r.json::<Value>().await.ok()
+                    };
+                    if let Some(j) = parsed {
                         if j.is_object() {
                             manifest_ok = true;
                             manifest = Some(j);
@@ -570,14 +587,16 @@ pub async fn admin_submit(
                                 format!("https://raw.githubusercontent.com/{}/{}/{}/main.js", owner, repo, branch),
                                 format!("https://github.com/{}/{}/raw/{}/main.js", owner, repo, branch),
                                 format!("https://cdn.jsdelivr.net/gh/{}/{}@{}/main.js", owner, repo, branch),
+                                format!("https://api.github.com/repos/{}/{}/contents/main.js?ref={}", owner, repo, branch),
                             ];
                             for murl in &main_candidates {
-                                if let Ok(mr) = client
-                                    .get(murl)
+                                let mr = client.get(murl)
+                                    .header("user-agent", "xuncode-market")
+                                    .header("accept", "application/vnd.github+json")
                                     .header("range", "bytes=0-0")
                                     .send()
-                                    .await
-                                {
+                                    .await;
+                                if let Ok(mr) = mr {
                                     if mr.status().is_success() || mr.status() == reqwest::StatusCode::PARTIAL_CONTENT {
                                         main_ok = true;
                                         break;
