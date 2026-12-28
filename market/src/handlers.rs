@@ -669,12 +669,17 @@ pub async fn admin_submit(
 // ── Ideas ──────────────────────────────────────────────────────────────────
 
 fn is_cron_authorized(headers: &HeaderMap) -> bool {
-    let Some(secret) = env_non_empty("CRON_SECRET") else { return false; };
     let auth = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    auth == format!("Bearer {}", secret)
+    if auth.is_empty() { return false; }
+    for key in ["CRON_SECRET", "ADMIN_API_KEY"] {
+        if let Some(secret) = env_non_empty(key) {
+            if auth == format!("Bearer {}", secret) { return true; }
+        }
+    }
+    false
 }
 
 async fn fetch_repo_manifest(client: &reqwest::Client, github_url: &str) -> Option<Value> {
