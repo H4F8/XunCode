@@ -622,34 +622,42 @@ class _EditorScreenState extends State<EditorScreen> {
     final lang = LanguageService.of(context, listen: false);
     return showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: VscodeTheme.bgSidebar,
       builder: (_) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (title != null && title.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(title.toUpperCase(),
-                    style: const TextStyle(color: VscodeTheme.fgLabel,
-                      fontSize: 11, letterSpacing: 1, fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ...items.map((it) => ListTile(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.75,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (title != null && title.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(title.toUpperCase(),
+                        style: const TextStyle(color: VscodeTheme.fgLabel,
+                          fontSize: 11, letterSpacing: 1, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ...items.map((it) => ListTile(
+                      dense: true,
+                      title: Text(it, style: const TextStyle(color: VscodeTheme.fg, fontSize: 13)),
+                      onTap: () => Navigator.pop(context, it),
+                    )),
+                ListTile(
                   dense: true,
-                  title: Text(it, style: const TextStyle(color: VscodeTheme.fg, fontSize: 13)),
-                  onTap: () => Navigator.pop(context, it),
-                )),
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.close, size: 16, color: VscodeTheme.fgMuted),
-              title: Text(lang.tr('common.cancel'),
-                  style: const TextStyle(color: VscodeTheme.fgMuted, fontSize: 12)),
-              onTap: () => Navigator.pop(context, null),
+                  leading: const Icon(Icons.close, size: 16, color: VscodeTheme.fgMuted),
+                  title: Text(lang.tr('common.cancel'),
+                      style: const TextStyle(color: VscodeTheme.fgMuted, fontSize: 12)),
+                  onTap: () => Navigator.pop(context, null),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
