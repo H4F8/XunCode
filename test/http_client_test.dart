@@ -132,7 +132,9 @@ void main() {
             socket.add([5, 0, 0, 1, 127, 0, 0, 1, 0, 0]);
             stage = 2;
           }
-          if (stage == 2) {
+          if (stage == 2 && buf.isNotEmpty) {
+            // Дождались HTTP-запроса внутри туннеля — отвечаем и закрываем.
+            buf.clear();
             socket.add(utf8.encode(
                 'HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nsock'));
             socket.flush().then((_) => socket.close());
