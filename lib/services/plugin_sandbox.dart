@@ -118,12 +118,18 @@ class PluginSandbox {
     if (_nativeMode) {
       try {
         await RustCore.pluginRunCommand(plugin.id, id);
-      } catch (_) {}
+      } catch (e) {
+        onUiMessage('Plugin command failed ($id): $e', isError: true);
+      }
       return;
     }
-    await _ctrl?.evaluateJavascript(
-      source: 'window.__plugin_run_command && window.__plugin_run_command(${jsonEncode(id)})',
-    );
+    try {
+      await _ctrl?.evaluateJavascript(
+        source: 'window.__plugin_run_command && window.__plugin_run_command(${jsonEncode(id)})',
+      );
+    } catch (e) {
+      onUiMessage('Plugin command failed ($id): $e', isError: true);
+    }
   }
 
   Set<String> get commands => Set.unmodifiable(_registeredCommands);
@@ -236,6 +242,7 @@ class PluginSandbox {
         }
         if (state == 'error' || state == 'dead') {
           _nativeError = ev['error']?.toString() ?? 'native plugin error';
+          onUiMessage('Plugin : ', isError: true);
           return;
         }
       } catch (e) {
