@@ -482,8 +482,13 @@ class _RawTunnel {
 
   _TunnelState _state = _TunnelState.greeting;
   final _in = <int>[];
+  // Пакеты рукопожатия SOCKS5 отправляются сразу.
   final _out = <int>[];
   int _outOffset = 0;
+  // Данные приложения копятся до перехода в состояние tunnel: иначе
+  // HTTP-запрос ушёл бы в сокет раньше SOCKS5-рукопожатия.
+  final _pending = <int>[];
+  int _pendingOffset = 0;
   bool _writeEventsOn = false;
 
   Future<void> Function(Uint8List chunk)? onData;
@@ -513,7 +518,8 @@ class _RawTunnel {
 
   void send(Uint8List data) {
     if (_state == _TunnelState.closed) return;
-    _sendRaw(data);
+    _pending.addAll(data);
+    if (_state == _TunnelState.tunnel) _flushPending();
   }
 
   void _enableRead() {
@@ -533,27 +539,45 @@ class _RawTunnel {
     _flushOut();
   }
 
+  bool _writeQueue(RawSocket raw, List<int> queue, int offset) {
+    var off = offset;
+    while (off < queue.length) {
+      final n = raw.write(queue.sublist(off));
+      if (n <= 0) break;
+      off += n;
+    }
+    if (off >= queue.length) {
+      queue.clear();
+      return 0;
+    }
+    return off;
+  }
+
+  void _flushPending() {
+    final raw = _raw;
+    if (raw == null) return;
+    _pendingOffset = _writeQueue(raw, _pending, _pendingOffset);
+    _updateWriteEvents();
+  }
+
   void _flushOut() {
     final raw = _raw;
     if (raw == null) return;
-    while (_outOffset < _out.length) {
-      final remaining = _out.sublist(_outOffset);
-      final n = raw.write(remaining);
-      if (n <= 0) break;
-      _outOffset += n;
+    _outOffset = _writeQueue(raw, _out, _outOffset);
+    if (_state == _TunnelState.tunnel && _pending.isNotEmpty) {
+      _pendingOffset = _writeQueue(raw, _pending, _pendingOffset);
     }
-    if (_outOffset >= _out.length) {
-      _out.clear();
-      _outOffset = 0;
-      if (_writeEventsOn) {
-        _writeEventsOn = false;
-        raw.writeEventsEnabled = false;
-      }
-    } else {
-      if (!_writeEventsOn) {
-        _writeEventsOn = true;
-        raw.writeEventsEnabled = true;
-      }
+    _updateWriteEvents();
+  }
+
+  void _updateWriteEvents() {
+    final raw = _raw;
+    if (raw == null) return;
+    final need = _outOffset < _out.length ||
+        (_state == _TunnelState.tunnel && _pendingOffset < _pending.length);
+    if (need != _writeEventsOn) {
+      _writeEventsOn = need;
+      raw.writeEventsEnabled = need;
     }
   }
 
@@ -675,6 +699,7 @@ class _RawTunnel {
           return;
         }
         _state = _TunnelState.tunnel;
+        _flushPending();
         break;
       case _TunnelState.tunnel:
       case _TunnelState.closed:
