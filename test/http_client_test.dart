@@ -114,33 +114,50 @@ void main() {
       String? requestedHost;
       int? requestedPort;
       socks.listen((socket) {
+        // Клиент (релей) может закрыть соединение раньше, чем мы успеем
+        // ответить: любые ошибки сокета в тестовом сервере не должны
+        // становиться необработанными исключениями зоны теста.
+        socket.done.then((_) {}, onError: (_) {});
         final buf = <int>[];
         var stage = 0;
-        socket.listen((data) {
-          buf.addAll(data);
-          if (stage == 0 && buf.length >= 3) {
-            buf.removeRange(0, 3);
-            socket.add([5, 0]);
-            stage = 1;
-          }
-          if (stage == 1 && buf.length >= 5) {
-            final len = buf[4];
-            if (buf.length < 5 + len + 2) return;
-            requestedHost = utf8.decode(buf.sublist(5, 5 + len));
-            requestedPort = (buf[5 + len] << 8) | buf[6 + len];
-            buf.removeRange(0, 5 + len + 2);
-            socket.add([5, 0, 0, 1, 127, 0, 0, 1, 0, 0]);
-            stage = 2;
-          }
-          if (stage == 2 && buf.isNotEmpty) {
-            // Дождались HTTP-запроса внутри туннеля — отвечаем и закрываем.
-            buf.clear();
-            socket.add(utf8.encode(
-                'HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nsock'));
-            socket.flush().then((_) => socket.close());
-            stage = 3;
-          }
-        });
+        void safeAdd(List<int> bytes) {
+          try {
+            socket.add(bytes);
+          } catch (_) {}
+        }
+
+        socket.listen(
+          (data) {
+            try {
+              buf.addAll(data);
+              if (stage == 0 && buf.length >= 3) {
+                buf.removeRange(0, 3);
+                safeAdd([5, 0]);
+                stage = 1;
+              }
+              if (stage == 1 && buf.length >= 5) {
+                final len = buf[4];
+                if (buf.length < 5 + len + 2) return;
+                requestedHost = utf8.decode(buf.sublist(5, 5 + len));
+                requestedPort = (buf[5 + len] << 8) | buf[6 + len];
+                buf.removeRange(0, 5 + len + 2);
+                safeAdd([5, 0, 0, 1, 127, 0, 0, 1, 0, 0]);
+                stage = 2;
+              }
+              if (stage == 2 && buf.isNotEmpty) {
+                // Дождались HTTP-запроса внутри туннеля — отвечаем.
+                buf.clear();
+                safeAdd(utf8.encode(
+                    'HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nsock'));
+                stage = 3;
+                socket.flush().then((_) => socket.close()).catchError((_) {});
+              }
+            } catch (_) {}
+          },
+          onError: (_) {},
+          onDone: () {},
+          cancelOnError: true,
+        );
       });
       ProxySettings.overrideForTests(ProxySettings(
         enabled: true,

@@ -281,7 +281,6 @@ class _RelayConnection {
   bool _handled = false;
   bool _closed = false;
   bool _paused = false;
-  bool _pendingFlush = false;
 
   void run() {
     _clientSub = client.listen(
@@ -314,6 +313,9 @@ class _RelayConnection {
       if (!up.send(data)) {
         // Буфер туннеля полон — притормаживаем клиента до сброса.
         _setPaused(true);
+        up.flush().whenComplete(() {
+          if (!_closed) _setPaused(false);
+        });
       }
       return;
     }
@@ -401,7 +403,6 @@ class _RelayConnection {
 
     tunnel.onData = (chunk) async {
       if (_closed) return;
-      _pendingFlush = true;
       client.add(chunk);
       try {
         await client.flush();
@@ -409,7 +410,6 @@ class _RelayConnection {
         _close();
         return;
       }
-      _pendingFlush = false;
       if (_paused) _setPaused(false);
     };
     tunnel.onClosed = _closeFromUpstream;
@@ -469,11 +469,6 @@ class _RelayConnection {
     if (_closed) return;
     _closed = true;
     _clientSub?.cancel();
-    // Если предыдущий flush ещё в процессе — дожидаемся его, иначе
-    // client.destroy() оборвал бы ответ до отправки байт клиенту.
-    if (_pendingFlush) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
     try {
       await client.flush();
     } catch (_) {}
@@ -498,8 +493,8 @@ class _RelayConnection {
 
 enum _TunnelState { greeting, auth, connect, tunnel, closed }
 
-/// Соединение с SOCKS5-прокси поверх RawSocket с рукопожатием и
-/// двусторонней перекачкой байт с backpressure.
+/// Соединение с SOCKS5-прокси поверх обычного `Socket`: рукопожатие
+/// (RFC 1928 + опционально RFC 1929), затем прозрачная передача байт.
 class _RawTunnel {
   _RawTunnel(this.cfg, this.destHost, this.destPort);
 
@@ -507,190 +502,112 @@ class _RawTunnel {
   final String destHost;
   final int destPort;
 
-  RawSocket? _raw;
-  StreamSubscription<RawSocketEvent>? _sub;
+  Socket? _socket;
+  StreamSubscription<Uint8List>? _sub;
 
   _TunnelState _state = _TunnelState.greeting;
   final _in = <int>[];
-  // Пакеты рукопожатия SOCKS5 отправляются сразу.
-  final _out = <int>[];
-  int _outOffset = 0;
-  // Данные приложения копятся до перехода в состояние tunnel: иначе
-  // HTTP-запрос ушёл бы в сокет раньше SOCKS5-рукопожатия.
+  // Данные приложения копятся до завершения SOCKS5-рукопожатия: иначе
+  // HTTP-запрос ушёл бы в сокет раньше него.
   final _pending = <int>[];
-  int _pendingOffset = 0;
-  bool _writeEventsOn = false;
 
   Future<void> Function(Uint8List chunk)? onData;
   void Function()? onClosed;
 
   Future<void> connect() async {
-    final task = await RawSocket.startConnect(cfg.host, cfg.port)
-        .timeout(const Duration(seconds: 15));
-    final raw = await task.socket.timeout(const Duration(seconds: 15));
-    _raw = raw;
-    raw.setOption(SocketOption.tcpNoDelay, true);
-    raw.writeEventsEnabled = false;
-    raw.readEventsEnabled = false;
-    _sub = raw.listen(
-      _onEvent,
+    final socket = await Socket.connect(
+      cfg.host,
+      cfg.port,
+      timeout: const Duration(seconds: 15),
+    );
+    _socket = socket;
+    socket.setOption(SocketOption.tcpNoDelay, true);
+    _sub = socket.listen(
+      _onData,
       onError: (_) => _fail(),
       onDone: _fail,
       cancelOnError: true,
     );
-    _sendRaw(buildSocks5Greeting(cfg.username, cfg.password));
-    _enableRead();
+    socket.add(buildSocks5Greeting(cfg.username, cfg.password));
   }
 
-  void startReading() {
-    if (_state == _TunnelState.tunnel) _enableRead();
-  }
+  void startReading() {}
 
   /// Ставит данные в очередь на отправку. Возвращает false, если очередь
   /// стала слишком большой и отправителю стоит притормозить чтение.
   bool send(Uint8List data) {
     if (_state == _TunnelState.closed) return true;
+    if (_state == _TunnelState.tunnel && _pending.isEmpty) {
+      final s = _socket;
+      if (s == null) return true;
+      try {
+        s.add(data);
+      } catch (_) {
+        _fail();
+      }
+      return true;
+    }
     _pending.addAll(data);
-    if (_state == _TunnelState.tunnel) _flushPending();
-    return _pending.length - _pendingOffset < 512 * 1024;
+    return _pending.length < 512 * 1024;
   }
 
-  void _enableRead() {
-    final raw = _raw;
-    if (raw == null) return;
-    if (!raw.readEventsEnabled) raw.readEventsEnabled = true;
-  }
-
-  void _disableRead() {
-    final raw = _raw;
-    if (raw == null) return;
-    if (raw.readEventsEnabled) raw.readEventsEnabled = false;
-  }
-
-  void _sendRaw(List<int> bytes) {
-    _out.addAll(bytes);
-    _flushOut();
-  }
-
-  int _writeQueue(RawSocket raw, List<int> queue, int offset) {
-    var off = offset;
-    while (off < queue.length) {
-      final n = raw.write(queue.sublist(off));
-      if (n <= 0) break;
-      off += n;
+  /// Завершает отправку накопленных данных (для backpressure).
+  Future<void> flush() async {
+    final s = _socket;
+    if (s == null) return;
+    try {
+      await s.flush();
+    } catch (_) {
+      _fail();
     }
-    if (off >= queue.length) {
-      queue.clear();
-      return 0;
-    }
-    return off;
   }
 
   void _flushPending() {
-    final raw = _raw;
-    if (raw == null) return;
-    _pendingOffset = _writeQueue(raw, _pending, _pendingOffset);
-    // Сжимаем уже отправленный префикс, чтобы очередь не росла бесконечно.
-    if (_pendingOffset > 0) {
-      if (_pendingOffset >= _pending.length) {
-        _pending.clear();
-        _pendingOffset = 0;
-      } else if (_pendingOffset > 256 * 1024) {
-        _pending.removeRange(0, _pendingOffset);
-        _pendingOffset = 0;
-      }
-    }
-    _updateWriteEvents();
-  }
-
-  void _flushOut() {
-    final raw = _raw;
-    if (raw == null) return;
-    _outOffset = _writeQueue(raw, _out, _outOffset);
-    if (_state == _TunnelState.tunnel && _pending.isNotEmpty) {
-      _pendingOffset = _writeQueue(raw, _pending, _pendingOffset);
-    }
-    _updateWriteEvents();
-  }
-
-  void _updateWriteEvents() {
-    final raw = _raw;
-    if (raw == null) return;
-    final need = _outOffset < _out.length ||
-        (_state == _TunnelState.tunnel && _pendingOffset < _pending.length);
-    if (need != _writeEventsOn) {
-      _writeEventsOn = need;
-      raw.writeEventsEnabled = need;
+    final s = _socket;
+    if (s == null || _pending.isEmpty) return;
+    final bytes = Uint8List.fromList(_pending);
+    _pending.clear();
+    try {
+      s.add(bytes);
+    } catch (_) {
+      _fail();
     }
   }
 
   void pauseReading() {
-    final raw = _raw;
-    if (raw != null) raw.readEventsEnabled = false;
+    _sub?.pause();
   }
 
   void resumeReading() {
-    final raw = _raw;
-    if (raw != null && _state != _TunnelState.closed) {
-      raw.readEventsEnabled = true;
-    }
+    if (_state != _TunnelState.closed) _sub?.resume();
   }
 
-  void _onEvent(RawSocketEvent event) {
+  void _onData(Uint8List chunk) {
     if (_state == _TunnelState.closed) return;
-    switch (event) {
-      case RawSocketEvent.write:
-        _flushOut();
-        break;
-      case RawSocketEvent.read:
-        _drainRead();
-        break;
-      case RawSocketEvent.readClosed:
-      case RawSocketEvent.closed:
-        _fail();
-        break;
+    if (_state == _TunnelState.tunnel) {
+      _deliver(chunk);
+      return;
+    }
+    _in.addAll(chunk);
+    _advanceHandshake();
+    if (_state == _TunnelState.closed) return;
+    if (_state == _TunnelState.tunnel && _in.isNotEmpty) {
+      // Остаток после рукопожатия — уже данные приложения.
+      final rest = Uint8List.fromList(_in);
+      _in.clear();
+      _deliver(rest);
     }
   }
 
-  void _drainRead() {
-    final raw = _raw;
-    if (raw == null) return;
-    while (true) {
-      final chunk = raw.read();
-      if (chunk == null || chunk.isEmpty) break;
-      if (_state == _TunnelState.tunnel) {
-        if (onData != null) {
-          // Backpressure: приостанавливаем чтение из прокси, пока данные
-          // не уйдут в клиентский сокет.
-          _disableRead();
-          final cb = onData!;
-          cb(chunk).whenComplete(() {
-            if (_state == _TunnelState.tunnel) _enableRead();
-          });
-          return;
-        }
-      } else {
-        _in.addAll(chunk);
-        _advanceHandshake();
-        if (_state == _TunnelState.closed) return;
-        if (_state == _TunnelState.tunnel) {
-          // Остаток после рукопожатия — это уже данные приложения.
-          if (_in.isNotEmpty) {
-            final data = Uint8List.fromList(_in);
-            _in.clear();
-            if (onData != null) {
-              _disableRead();
-              final cb = onData!;
-              cb(data).whenComplete(() {
-                if (_state == _TunnelState.tunnel) _enableRead();
-              });
-              return;
-            }
-          }
-          break;
-        }
-      }
-    }
+  void _deliver(Uint8List chunk) {
+    final cb = onData;
+    if (cb == null || chunk.isEmpty) return;
+    // Backpressure: приостанавливаем чтение из прокси, пока данные не
+    // уйдут в клиентский сокет.
+    _sub?.pause();
+    cb(chunk).whenComplete(() {
+      if (_state == _TunnelState.tunnel) _sub?.resume();
+    });
   }
 
   void _advanceHandshake() {
@@ -706,11 +623,11 @@ class _RawTunnel {
         _in.removeRange(0, 2);
         if (method == 0x02) {
           _state = _TunnelState.auth;
-          _sendRaw(buildSocks5Auth(cfg.username, cfg.password));
+          _socket?.add(buildSocks5Auth(cfg.username, cfg.password));
           _advanceHandshake();
         } else if (method == 0x00) {
           _state = _TunnelState.connect;
-          _sendConnect();
+          _socket?.add(buildSocks5Connect(destHost, destPort));
         } else {
           _fail();
         }
@@ -724,7 +641,7 @@ class _RawTunnel {
           return;
         }
         _state = _TunnelState.connect;
-        _sendConnect();
+        _socket?.add(buildSocks5Connect(destHost, destPort));
         break;
       case _TunnelState.connect:
         if (_in.length < 4) return;
@@ -762,10 +679,6 @@ class _RawTunnel {
     }
   }
 
-  void _sendConnect() {
-    _sendRaw(buildSocks5Connect(destHost, destPort));
-  }
-
   void _fail() {
     close();
   }
@@ -776,9 +689,9 @@ class _RawTunnel {
     _sub?.cancel();
     _sub = null;
     try {
-      _raw?.close();
+      _socket?.destroy();
     } catch (_) {}
-    _raw = null;
+    _socket = null;
     final cb = onClosed;
     onClosed = null;
     cb?.call();
