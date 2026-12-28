@@ -974,13 +974,26 @@ class PluginSandbox {
           (hooks[name] = hooks[name] || []).push(cb);
         }
 
+        function __reportPluginError(e, where) {
+          try {
+            const msg = (e && (e.stack || e.message)) ? String(e.stack || e.message) : String(e);
+            console.error('[xunplugin]', where, msg);
+            return invoke('ui.showError', { text: 'Plugin error: ' + msg }).catch(() => {});
+          } catch (_) {}
+        }
+
         window.__plugin_fire_hook = function (name, data) {
-          (hooks[name] || []).forEach(cb => { try { cb(data); } catch (e) { console.error(e); } });
+          (hooks[name] || []).forEach(cb => {
+            try { Promise.resolve(cb(data)).catch(e => __reportPluginError(e, 'hook:' + String(name))); }
+            catch (e) { __reportPluginError(e, 'hook:' + String(name)); }
+          });
         };
 
         window.__plugin_run_command = function (id) {
           const cb = commands.get(id);
-          if (cb) { try { cb(); } catch (e) { console.error(e); } }
+          if (!cb) return;
+          try { Promise.resolve(cb()).catch(e => __reportPluginError(e, 'command:' + String(id))); }
+          catch (e) { __reportPluginError(e, 'command:' + String(id)); }
         };
 
         // ── editor ──────────────────────────────────────────────────────
@@ -1032,6 +1045,8 @@ class PluginSandbox {
           withProgress: (opts, task) => invoke('ui.withProgress', {
             title: opts && opts.title ? String(opts.title) : '',
           }),
+          addStatusBarItem: (_item) => ({ dispose: () => {} }),
+          registerStatusBarItem: (_item) => ({ dispose: () => {} }),
           createStatusBarItem: () => ({ setText: () => {}, dispose: () => {} }),
           createWebViewPanel: (opts) => ({
             html: opts && opts.html ? String(opts.html) : '',
