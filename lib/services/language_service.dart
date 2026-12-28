@@ -278,20 +278,10 @@ class _Utf8LineSplitter extends StreamTransformerBase<List<int>, String> {
   const _Utf8LineSplitter();
 
   @override
-  Stream<String> bind(Stream<List<int>> stream) async* {
-    final buf = StringBuffer();
-    await for (final chunk in stream) {
-      final s = String.fromCharCodes(chunk);
-      for (final ch in s.split('')) {
-        if (ch == '\n') {
-          yield buf.toString().replaceAll('\r', '').trim();
-          buf.clear();
-        } else {
-          buf.write(ch);
-        }
-      }
-    }
-    final tail = buf.toString().trim();
-    if (tail.isNotEmpty) yield tail;
+  Stream<String> bind(Stream<List<int>> stream) {
+    return stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .map((line) => line.replaceAll('\r', '').trim());
   }
 }

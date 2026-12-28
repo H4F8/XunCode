@@ -99,12 +99,25 @@ class _EditorScreenState extends State<EditorScreen> {
   void _loadInEditor(String content, String name) {
     final lang = _detectLang(name);
     setState(() => _currentLang = lang);
-    _webCtrl?.evaluateJavascript(
+    final ctrl = _webCtrl;
+    if (ctrl == null || !_editorReady) {
+      _pendingEditorContent = content;
+      _pendingEditorName = name;
+      return;
+    }
+    _pendingEditorContent = null;
+    _pendingEditorName = null;
+    ctrl.evaluateJavascript(
       source: 'window.loadFile(${jsonEncode(content)}, ${jsonEncode(lang)}, ${jsonEncode(name)});',
     );
   }
 
   bool _saving = false;
+  bool _editorReady = false;
+  // Если файл открыт до готовности WebView (переход с домашнего экрана),
+  // контент сохраняем здесь и загружаем в onLoadStop.
+  String? _pendingEditorContent;
+  String? _pendingEditorName;
 
   Future<void> _saveActive() async {
     if (_saving) return; // не даём автосохранению копиться очередью при наборе
@@ -440,6 +453,21 @@ class _EditorScreenState extends State<EditorScreen> {
         },
         onLoadStop: (ctrl, _) async {
           await _applySettings(settings);
+          _editorReady = true;
+          // Загружаем файл, который открыли до готовности WebView, либо
+          // текущий активный файл (на случай пересоздания WebView).
+          final pendingContent = _pendingEditorContent;
+          final pendingName = _pendingEditorName;
+          _pendingEditorContent = null;
+          _pendingEditorName = null;
+          if (pendingContent != null && pendingName != null) {
+            _loadInEditor(pendingContent, pendingName);
+          } else {
+            final active = context.read<OpenFilesModel>().active;
+            if (active != null) {
+              _loadInEditor(active.content, active.name);
+            }
+          }
           if (_editorBridge != null) {
             PluginRuntime.instance.attachEditor(_editorBridge!);
             PluginRuntime.instance.attachUi((msg, {bool isError = false}) {
