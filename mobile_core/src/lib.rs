@@ -129,7 +129,7 @@ fn deliver_output(id: &str, text: &str) {
     let Ok(mut env) = state.vm.attach_current_thread() else {
         return;
     };
-    let _ = env.with_local_frame(8, |env| {
+    let _ = env.with_local_frame(8, |env| -> jni::errors::Result<()> {
         let jid = env.new_string(id)?;
         let jtext = env.new_string(text)?;
         let _ = env.call_method(
@@ -147,7 +147,7 @@ fn deliver_exit(id: &str, code: i32) {
     let Ok(mut env) = state.vm.attach_current_thread() else {
         return;
     };
-    let _ = env.with_local_frame(8, |env| {
+    let _ = env.with_local_frame(8, |env| -> jni::errors::Result<()> {
         let jid = env.new_string(id)?;
         let _ = env.call_method(
             state.callback.as_obj(),
@@ -167,7 +167,7 @@ fn jstr(env: &mut JNIEnv, s: &JString) -> String {
 
 // ── Session management ─────────────────────────────────────────────────────
 
-fn spawn_tracked<P>(id: String, options: PtyOptions, mut post_spawn: P) -> bool
+fn spawn_tracked<P>(id: String, options: PtyOptions, post_spawn: P) -> bool
 where
     P: FnMut(&str) -> Option<String>,
 {
