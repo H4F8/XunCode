@@ -567,9 +567,10 @@ pub async fn admin_submit(
                 }
                 Ok(r) if r.status().is_success() => {
                     last_status = Some(r.status().as_u16());
+                    let body_text = r.text().await.unwrap_or_default();
                     let parsed: Option<Value> = if url.contains("api.github.com/repos/") {
                         // GitHub contents API: { content: base64, encoding: "base64", ... }
-                        r.json::<Value>().await.ok().and_then(|j| {
+                        serde_json::from_str::<Value>(&body_text).ok().and_then(|j| {
                             let content = j.get("content").and_then(|v| v.as_str()).unwrap_or("");
                             let b64: String = content.chars().filter(|c| !c.is_whitespace()).collect();
                             use base64::Engine as _;
@@ -577,7 +578,7 @@ pub async fn admin_submit(
                             serde_json::from_slice::<Value>(&bytes).ok()
                         })
                     } else {
-                        r.json::<Value>().await.ok()
+                        serde_json::from_str::<Value>(&body_text).ok()
                     };
                     if let Some(j) = parsed {
                         if j.is_object() {
