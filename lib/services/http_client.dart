@@ -539,7 +539,7 @@ class _RawTunnel {
     _flushOut();
   }
 
-  bool _writeQueue(RawSocket raw, List<int> queue, int offset) {
+  int _writeQueue(RawSocket raw, List<int> queue, int offset) {
     var off = offset;
     while (off < queue.length) {
       final n = raw.write(queue.sublist(off));
