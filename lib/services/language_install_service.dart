@@ -193,6 +193,7 @@ class LanguageInstallService extends ChangeNotifier {
         // Очищаем возможные частичные файлы перед Dart-fallback.
         await _silent(() async {
           if (await dir.exists()) await dir.delete(recursive: true);
+          return null;
         });
         await dir.create(recursive: true);
         await compute(_extractInIsolate, <String, String>{
