@@ -544,15 +544,21 @@ pub async fn admin_submit(
     for branch in ["main", "master"] {
         let candidates = [
             format!("https://raw.githubusercontent.com/{}/{}/{}/plugin.json", owner, repo, branch),
+            format!("https://github.com/{}/{}/raw/{}/plugin.json", owner, repo, branch),
             format!("https://cdn.jsdelivr.net/gh/{}/{}@{}/plugin.json", owner, repo, branch),
         ];
         let mut branch_not_found = false;
-        for url in &candidates {
+        for (idx, url) in candidates.iter().enumerate() {
             let resp = client.get(url).send().await;
             match resp {
                 Ok(r) if r.status() == reqwest::StatusCode::NOT_FOUND => {
-                    branch_not_found = true;
-                    break;
+                    // 404 от raw.githubusercontent.com авторитетен (файл/ветка нет).
+                    // 404 от jsDelivr может означать "ещё не проиндексирован" — не считаем финальным.
+                    if idx == 0 {
+                        branch_not_found = true;
+                        break;
+                    }
+                    last_status = Some(r.status().as_u16());
                 }
                 Ok(r) if r.status().is_success() => {
                     last_status = Some(r.status().as_u16());
@@ -562,6 +568,7 @@ pub async fn admin_submit(
                             manifest = Some(j);
                             let main_candidates = [
                                 format!("https://raw.githubusercontent.com/{}/{}/{}/main.js", owner, repo, branch),
+                                format!("https://github.com/{}/{}/raw/{}/main.js", owner, repo, branch),
                                 format!("https://cdn.jsdelivr.net/gh/{}/{}@{}/main.js", owner, repo, branch),
                             ];
                             for murl in &main_candidates {
