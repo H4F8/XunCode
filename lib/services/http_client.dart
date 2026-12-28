@@ -280,6 +280,8 @@ class _RelayConnection {
   StreamSubscription<Uint8List>? _clientSub;
   bool _handled = false;
   bool _closed = false;
+  bool _paused = false;
+  bool _pendingFlush = false;
 
   void run() {
     _clientSub = client.listen(
@@ -290,10 +292,29 @@ class _RelayConnection {
     );
   }
 
+  /// Приостанавливает/возобновляет чтение от клиента вместе с чтением из
+  /// туннеля, чтобы не переполнять буферы сокетов при больших передачах.
+  void _setPaused(bool pause) {
+    if (_paused == pause || _closed) return;
+    _paused = pause;
+    if (pause) {
+      _clientSub?.pause();
+      _upstream?.pauseReading();
+    } else {
+      _clientSub?.resume();
+      _upstream?.resumeReading();
+    }
+  }
+
   void _onClientData(Uint8List data) {
     if (_closed) return;
     if (_handled) {
-      _upstream?.send(data);
+      final up = _upstream;
+      if (up == null) return;
+      if (!up.send(data)) {
+        // Буфер туннеля полон — притормаживаем клиента до сброса.
+        _setPaused(true);
+      }
       return;
     }
     _headerBuf.add(data);
@@ -380,12 +401,16 @@ class _RelayConnection {
 
     tunnel.onData = (chunk) async {
       if (_closed) return;
+      _pendingFlush = true;
       client.add(chunk);
       try {
         await client.flush();
       } catch (_) {
         _close();
+        return;
       }
+      _pendingFlush = false;
+      if (_paused) _setPaused(false);
     };
     tunnel.onClosed = _closeFromUpstream;
 
@@ -444,6 +469,11 @@ class _RelayConnection {
     if (_closed) return;
     _closed = true;
     _clientSub?.cancel();
+    // Если предыдущий flush ещё в процессе — дожидаемся его, иначе
+    // client.destroy() оборвал бы ответ до отправки байт клиенту.
+    if (_pendingFlush) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     try {
       await client.flush();
     } catch (_) {}
@@ -516,10 +546,13 @@ class _RawTunnel {
     if (_state == _TunnelState.tunnel) _enableRead();
   }
 
-  void send(Uint8List data) {
-    if (_state == _TunnelState.closed) return;
+  /// Ставит данные в очередь на отправку. Возвращает false, если очередь
+  /// стала слишком большой и отправителю стоит притормозить чтение.
+  bool send(Uint8List data) {
+    if (_state == _TunnelState.closed) return true;
     _pending.addAll(data);
     if (_state == _TunnelState.tunnel) _flushPending();
+    return _pending.length - _pendingOffset < 512 * 1024;
   }
 
   void _enableRead() {
@@ -557,6 +590,16 @@ class _RawTunnel {
     final raw = _raw;
     if (raw == null) return;
     _pendingOffset = _writeQueue(raw, _pending, _pendingOffset);
+    // Сжимаем уже отправленный префикс, чтобы очередь не росла бесконечно.
+    if (_pendingOffset > 0) {
+      if (_pendingOffset >= _pending.length) {
+        _pending.clear();
+        _pendingOffset = 0;
+      } else if (_pendingOffset > 256 * 1024) {
+        _pending.removeRange(0, _pendingOffset);
+        _pendingOffset = 0;
+      }
+    }
     _updateWriteEvents();
   }
 
@@ -578,6 +621,18 @@ class _RawTunnel {
     if (need != _writeEventsOn) {
       _writeEventsOn = need;
       raw.writeEventsEnabled = need;
+    }
+  }
+
+  void pauseReading() {
+    final raw = _raw;
+    if (raw != null) raw.readEventsEnabled = false;
+  }
+
+  void resumeReading() {
+    final raw = _raw;
+    if (raw != null && _state != _TunnelState.closed) {
+      raw.readEventsEnabled = true;
     }
   }
 
