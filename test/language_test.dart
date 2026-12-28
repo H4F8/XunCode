@@ -1,4 +1,4 @@
-﻿import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:xuncode/models/language.dart';
 
 void main() {
@@ -79,24 +79,39 @@ void main() {
       for (final lang in builtinLanguages) {
         expect(lang.name.trim(), isNotEmpty, reason: lang.id);
         expect(lang.version.trim(), isNotEmpty, reason: lang.id);
-        expect(lang.url.trim(), isNotEmpty, reason: lang.id);
+        if (lang.installMethod == 'archive') {
+          expect(lang.url.trim(), isNotEmpty, reason: lang.id);
+        } else {
+          expect(lang.apkPackages?.trim().isNotEmpty, isTrue, reason: ' apkPackages');
+        }
         expect(lang.launchCommand.trim(), isNotEmpty, reason: lang.id);
         expect(lang.builtin, isTrue, reason: lang.id);
       }
     });
 
-    test('URLs are https and have known archive extension', () {
+    test('archive languages have https URL and known archive extension', () {
       const allowed = ['.tar.gz', '.tgz', '.tar.xz', '.txz', '.tar', '.zip'];
-      for (final lang in builtinLanguages) {
+      for (final lang in builtinLanguages.where((l) => l.installMethod == 'archive')) {
         final uri = Uri.parse(lang.url);
-        expect(uri.scheme, 'https', reason: '${lang.id} url must be https');
-        expect(uri.host, isNotEmpty, reason: '${lang.id} url host');
+        expect(uri.scheme, 'https', reason: ' url must be https');
+        expect(uri.host, isNotEmpty, reason: ' url host');
         final lower = uri.path.toLowerCase();
         expect(allowed.any(lower.endsWith), isTrue,
-            reason: '${lang.id} url must end with supported archive extension: ${lang.url}');
+            reason: ' url must end with supported archive extension: ');
       }
     });
 
+    test('apk languages have packages and no fake archive URL', () {
+      for (final lang in builtinLanguages.where((l) => l.installMethod == 'apk')) {
+        expect(lang.apkPackages, isNotNull, reason: ' apkPackages');
+        expect(lang.apkPackages!.trim(), isNotEmpty, reason: ' apkPackages');
+        // URL may be empty for apk-managed languages.
+        if (lang.url.isNotEmpty) {
+          final uri = Uri.parse(lang.url);
+          expect(uri.scheme, 'https', reason: ' url');
+        }
+      }
+    });
     test('launch commands reference %file% or are valid runner commands', () {
       for (final lang in builtinLanguages) {
         final cmd = lang.launchCommand;
@@ -134,21 +149,20 @@ void main() {
       expect(urlById['java'], contains('aarch64'));
     });
 
-    test('flags source/desktop builds that are likely not Android-runnable', () {
-      // These are structural warnings encoded as expectations so CI catches regressions.
+    test('problematic languages use apk install via Alpine/proot', () {
       final byId = {for (final l in builtinLanguages) l.id: l};
 
-      // Lua official tarball is source code, not a prebuilt Android binary.
-      expect(byId['lua']!.url, contains('lua.org/ftp'),
-          reason: 'lua currently points to source tarball (not Android binary)');
+      expect(byId['lua']!.installMethod, 'apk');
+      expect(byId['lua']!.apkPackages, contains('lua'));
+      expect(byId['lua']!.launchCommand, contains('lua'));
 
-      // PHP official tarball is source code, not a prebuilt Android binary.
-      expect(byId['php']!.url, contains('php.net/distributions'),
-          reason: 'php currently points to source tarball (not Android binary)');
+      expect(byId['php']!.installMethod, 'apk');
+      expect(byId['php']!.apkPackages, contains('php'));
+      expect(byId['php']!.launchCommand, contains('php'));
 
-      // Ruby builder URL is ubuntu-22.04 build, not an Android/aarch64 runtime.
-      expect(byId['ruby']!.url, contains('ubuntu'),
-          reason: 'ruby currently points to ubuntu build (not Android binary)');
+      expect(byId['ruby']!.installMethod, 'apk');
+      expect(byId['ruby']!.apkPackages, contains('ruby'));
+      expect(byId['ruby']!.launchCommand, contains('ruby'));
     });
   });
 }

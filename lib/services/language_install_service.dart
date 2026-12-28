@@ -124,8 +124,17 @@ class LanguageInstallService extends ChangeNotifier {
     await dir.create(recursive: true);
 
     try {
-      await _installViaPty(lang, dir, onProgress);
+      if (lang.installMethod == 'apk') {
+        await _installViaApk(lang, dir, onProgress);
+      } else {
+        await _installViaPty(lang, dir, onProgress);
+      }
     } catch (ptyErr) {
+      if (lang.installMethod == 'apk') {
+        // Для apk нет Dart-fallback'а — нужен proot/Alpine.
+        try { if (await dir.exists()) await dir.delete(recursive: true); } catch (_) {}
+        rethrow;
+      }
       // Fallback: старый Dart-путь (скачивание в файл + распаковка).
       try {
         if (await dir.exists()) await dir.delete(recursive: true);
@@ -185,6 +194,67 @@ class LanguageInstallService extends ChangeNotifier {
       throw 'Extraction failed (PTY fallback also failed: $ptyErr): $e';
     } finally {
       await _silent(() => File(archivePath).delete());
+    }
+  }
+
+  Future<void> _installViaApk(
+    Language lang,
+    Directory dir,
+    ProgressCb? onProgress,
+  ) async {
+    onProgress?.call(0.02, 'Starting Alpine (proot)');
+    final pkgs = (lang.apkPackages ?? '').trim();
+    if (pkgs.isEmpty) throw 'No apk packages specified for ${lang.id}';
+
+    final session = await TerminalBridge.create(
+      id: 'lang-apk-${lang.id}-${DateTime.now().millisecondsSinceEpoch}',
+      cols: 80,
+      rows: 24,
+    );
+
+    final done = Completer<int>();
+    final buf = StringBuffer();
+    final sub = session.output.listen((chunk) {
+      buf.write(chunk);
+      final all = buf.toString();
+      if (all.contains('__XC_APK_STAGE__:update')) {
+        onProgress?.call(0.1, 'apk update');
+      }
+      if (all.contains('__XC_APK_STAGE__:install')) {
+        onProgress?.call(0.4, 'apk add');
+      }
+      final m = RegExp(r'__XC_APK_DONE__:(-?\d+)').firstMatch(all);
+      if (m != null && !done.isCompleted) {
+        done.complete(int.tryParse(m.group(1) ?? '1') ?? 1);
+      }
+    });
+
+    try {
+      // Запускаем внутри Alpine/proot. Маркеры печатаем после команд.
+      final cmd = [
+        'echo __XC_APK_STAGE__:update',
+        'apk update >/tmp/xuncode-apk-${lang.id}.log 2>&1',
+        'echo __XC_APK_STAGE__:install',
+        'apk add --no-cache $pkgs >>/tmp/xuncode-apk-${lang.id}.log 2>&1',
+        'echo __XC_APK_DONE__:\$?',
+      ].join(' && ');
+      // Даём оболочке время стартовать.
+      await Future.delayed(const Duration(milliseconds: 1200));
+      onProgress?.call(0.05, 'apk update');
+      await session.write('$cmd\n');
+      // Фоллбек: если команда упала на &&, всё равно сообщим код.
+      await session.write('echo __XC_APK_DONE__:\$?\n');
+
+      final code = await done.future.timeout(const Duration(minutes: 15), onTimeout: () => -2);
+      if (code != 0) {
+        final tail = buf.toString();
+        final short = tail.length > 800 ? tail.substring(tail.length - 800) : tail;
+        throw 'apk install failed (exit $code): $short';
+      }
+      onProgress?.call(0.95, 'apk add');
+    } finally {
+      await sub.cancel();
+      try { await session.kill(); } catch (_) {}
     }
   }
 

@@ -12,13 +12,14 @@ class Language {
 
   /// Прямая ссылка на архив (`.tar.gz`, `.tar.xz` или `.zip`), который
   /// будет скачан и распакован в `<privateRoot>/languages/<id>/`.
+  /// Для installMethod=apk может быть пустым.
   final String url;
 
-  /// Имя пакетного менеджера: `pip`, `npm`, `cargo`, `gem`, `go`, … или null.
+  /// Имя пакетного менеджера: `pip`, `npm`, `cargo`, `gem`, `go`, или null.
   final String? libManager;
 
   /// Базовый URL реестра. Для PyPI: `https://pypi.org/pypi/`,
-  /// для npm: `https://registry.npmjs.org/`. Можно переопределить пользователем.
+  /// для npm: `https://registry.npmjs.org/`. Может переопределяться пользователем.
   final String? registry;
 
   /// Команда, через которую запускается код. Поддерживается плейсхолдер
@@ -29,8 +30,14 @@ class Language {
   /// Иконка для UI. Material Icons codepoint в hex или null. Опционально.
   final String? icon;
 
-  /// `false` — пользовательский, хранится в SharedPreferences.
+  /// `false` - пользовательский, хранится в SharedPreferences.
   final bool builtin;
+
+  /// Способ установки: `archive` (скачать/распаковать) или `apk` (Alpine apk в proot).
+  final String installMethod;
+
+  /// Пакеты apk (через пробел), если installMethod=apk. Пример: "python3 py3-pip".
+  final String? apkPackages;
 
   const Language({
     required this.id,
@@ -42,8 +49,9 @@ class Language {
     required this.launchCommand,
     this.icon,
     this.builtin = false,
+    this.installMethod = 'archive',
+    this.apkPackages,
   });
-
   Language copyWith({
     String? version,
     String? url,
@@ -51,6 +59,8 @@ class Language {
     String? registry,
     String? launchCommand,
     bool? builtin,
+    String? installMethod,
+    String? apkPackages,
   }) =>
       Language(
         id: id,
@@ -62,8 +72,9 @@ class Language {
         launchCommand: launchCommand ?? this.launchCommand,
         icon: icon,
         builtin: builtin ?? this.builtin,
+        installMethod: installMethod ?? this.installMethod,
+        apkPackages: apkPackages ?? this.apkPackages,
       );
-
   Map<String, Object?> toJson() => {
         'id': id,
         'name': name,
@@ -74,8 +85,9 @@ class Language {
         'launchCommand': launchCommand,
         'icon': icon,
         'builtin': builtin,
+        'installMethod': installMethod,
+        'apkPackages': apkPackages,
       };
-
   factory Language.fromJson(Map<String, Object?> j) => Language(
         id: j['id']?.toString() ?? '',
         name: j['name']?.toString() ?? '',
@@ -86,8 +98,9 @@ class Language {
         launchCommand: j['launchCommand']?.toString() ?? '',
         icon: j['icon']?.toString(),
         builtin: j['builtin'] == true,
+        installMethod: j['installMethod']?.toString() ?? 'archive',
+        apkPackages: j['apkPackages']?.toString(),
       );
-
   static String encodeList(List<Language> list) =>
       jsonEncode(list.map((l) => l.toJson()).toList());
 
@@ -150,32 +163,38 @@ const List<Language> builtinLanguages = [
   Language(
     id: 'ruby',
     name: 'Ruby',
-    version: '3.3.1',
-    url: 'https://github.com/ruby/ruby-builder/releases/download/toolcache/ruby-3.3.1-ubuntu-22.04.tar.gz',
+    version: 'Alpine',
+    url: '',
     libManager: 'gem',
     registry: 'https://rubygems.org/api/v1/',
-    launchCommand: './bin/ruby %file%',
+    launchCommand: 'ruby %file%',
     builtin: true,
+    installMethod: 'apk',
+    apkPackages: 'ruby ruby-dev build-base',
   ),
   Language(
     id: 'lua',
     name: 'Lua',
-    version: '5.4.6',
-    url: 'https://www.lua.org/ftp/lua-5.4.6.tar.gz',
+    version: 'Alpine',
+    url: '',
     libManager: 'luarocks',
     registry: 'https://luarocks.org/',
-    launchCommand: './lua %file%',
+    launchCommand: 'lua5.4 %file%',
     builtin: true,
+    installMethod: 'apk',
+    apkPackages: 'lua5.4 lua5.4-dev luarocks',
   ),
   Language(
     id: 'php',
     name: 'PHP',
-    version: '8.3.6',
-    url: 'https://www.php.net/distributions/php-8.3.6.tar.gz',
+    version: 'Alpine',
+    url: '',
     libManager: 'composer',
     registry: 'https://packagist.org/',
-    launchCommand: './bin/php %file%',
+    launchCommand: 'php %file%',
     builtin: true,
+    installMethod: 'apk',
+    apkPackages: 'php php-cli composer',
   ),
   Language(
     id: 'java',
