@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 
 import 'github_oauth_service.dart';
 import 'http_client.dart';
+import 'rust_core.dart';
 
 /// Ошибка Git-синхронизации с человекочитаемым описанием.
 class GitSyncException implements Exception {
@@ -57,6 +58,23 @@ class GitSyncStatus {
   bool get hasChanges =>
       added.isNotEmpty || modified.isNotEmpty || deleted.isNotEmpty;
   int get changeCount => added.length + modified.length + deleted.length;
+
+  factory GitSyncStatus.fromMap(Map<String, dynamic> m) {
+    List<String> strings(dynamic v) =>
+        v is List ? v.map((e) => e.toString()).toList() : <String>[];
+    int integer(dynamic v) => v is num ? v.toInt() : 0;
+    return GitSyncStatus(
+      branch: (m['branch'] ?? '').toString(),
+      headSha: m['headSha']?.toString(),
+      treeSha: m['treeSha']?.toString(),
+      remoteEmpty: m['remoteEmpty'] == true,
+      added: strings(m['added']),
+      modified: strings(m['modified']),
+      deleted: strings(m['deleted']),
+      unchanged: integer(m['unchanged']),
+      skipped: integer(m['skipped']),
+    );
+  }
 }
 
 /// Git-синхронизация проекта с репозиторием GitHub через REST API.
@@ -163,6 +181,19 @@ class GitSyncService {
     return token;
   }
 
+  static Future<Map<String, dynamic>?> _proxyArgsForNative() async {
+    await ProxySettings.ensureLoaded();
+    final cfg = ProxySettings.current;
+    if (!cfg.usable) return null;
+    return {
+      'type': proxyTypeWire(cfg.type),
+      'host': cfg.host.trim(),
+      'port': cfg.port,
+      'username': cfg.username,
+      'password': cfg.password,
+    };
+  }
+
   static Never _fail(int? code, dynamic data) {
     String msg = 'GitHub API error';
     if (data is Map && data['message'] != null) {
@@ -191,6 +222,26 @@ class GitSyncService {
   /// Список репозиториев пользователя (для выбора в UI).
   static Future<List<GitRepoSummary>> listRepos() async {
     final token = await _requireToken();
+    if (RustCore.isAvailable) {
+      try {
+        final rows = await RustCore.gitListRepos(
+          token,
+          proxy: await _proxyArgsForNative(),
+        );
+        return rows
+            .map((e) => GitRepoSummary(
+                  fullName: (e['fullName'] ?? '').toString(),
+                  defaultBranch: (e['defaultBranch'] ?? 'main').toString(),
+                  isPrivate: e['isPrivate'] == true,
+                ))
+            .where((e) => e.fullName.contains('/'))
+            .toList();
+      } on RustCoreException catch (e) {
+        throw GitSyncException(e.message);
+      } catch (_) {
+        // Native core unavailable - fall back to the Dart implementation.
+      }
+    }
     final dio = _client(token);
     try {
       final res = await dio.get(
@@ -451,6 +502,23 @@ class GitSyncService {
     final parsed = parseRepo(repoInput);
     if (parsed == null) throw GitSyncException('invalid repo');
     final token = await _requireToken();
+    if (RustCore.isAvailable) {
+      try {
+        final map = await RustCore.gitCheckStatus(
+          token: token,
+          owner: parsed.owner,
+          repo: parsed.repo,
+          branch: branch,
+          localPath: localPath,
+          proxy: await _proxyArgsForNative(),
+        );
+        return GitSyncStatus.fromMap(map);
+      } on RustCoreException catch (e) {
+        throw GitSyncException(e.message);
+      } catch (_) {
+        // Native core unavailable - fall back to the Dart implementation.
+      }
+    }
     final dio = _client(token);
     try {
       final head = await _remoteHead(dio, parsed.owner, parsed.repo, branch: branch);
@@ -512,6 +580,24 @@ class GitSyncService {
     final parsed = parseRepo(repoInput);
     if (parsed == null) throw GitSyncException('invalid repo');
     final token = await _requireToken();
+    if (RustCore.isAvailable) {
+      try {
+        final map = await RustCore.gitPull(
+          token: token,
+          owner: parsed.owner,
+          repo: parsed.repo,
+          branch: branch,
+          localPath: localPath,
+          proxy: await _proxyArgsForNative(),
+        );
+        onProgress?.call(1, 1);
+        return GitSyncStatus.fromMap(map);
+      } on RustCoreException catch (e) {
+        throw GitSyncException(e.message);
+      } catch (_) {
+        // Native core unavailable - fall back to the Dart implementation.
+      }
+    }
     final dio = _client(token);
     try {
       final head = await _remoteHead(dio, parsed.owner, parsed.repo, branch: branch);
@@ -603,6 +689,25 @@ class GitSyncService {
     final parsed = parseRepo(repoInput);
     if (parsed == null) throw GitSyncException('invalid repo');
     final token = await _requireToken();
+    if (RustCore.isAvailable) {
+      try {
+        final res = await RustCore.gitPush(
+          token: token,
+          owner: parsed.owner,
+          repo: parsed.repo,
+          branch: branch,
+          localPath: localPath,
+          message: message,
+          proxy: await _proxyArgsForNative(),
+        );
+        onProgress?.call(1, 1);
+        return res;
+      } on RustCoreException catch (e) {
+        throw GitSyncException(e.message);
+      } catch (_) {
+        // Native core unavailable - fall back to the Dart implementation.
+      }
+    }
     final dio = _client(token);
     try {
       final head = await _remoteHead(dio, parsed.owner, parsed.repo, branch: branch);

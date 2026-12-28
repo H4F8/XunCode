@@ -149,4 +149,117 @@ class RustCore {
     if (result is int) return result;
     return int.tryParse('$result') ?? 0;
   }
+
+  /// Starts the native loopback SOCKS5->HTTP relay and returns its local port.
+  static Future<int> startProxy(
+    String host,
+    int port, {
+    String username = '',
+    String password = '',
+  }) async {
+    final result = await _invoke('proxy.start', {
+      'host': host,
+      'port': port,
+      'username': username,
+      'password': password,
+    });
+    if (result is int) return result;
+    return int.tryParse('$result') ?? 0;
+  }
+
+  static Future<bool> stopProxy() async {
+    final result = await _invoke('proxy.stop', <String, dynamic>{});
+    return result == true;
+  }
+
+  static Future<int> proxyPort() async {
+    final result = await _invoke('proxy.status', <String, dynamic>{});
+    if (result is Map && result['port'] is num) {
+      return (result['port'] as num).toInt();
+    }
+    return 0;
+  }
+
+  static Map<String, dynamic> _asMap(dynamic result, String method) {
+    if (result is Map) return Map<String, dynamic>.from(result);
+    throw RustCoreException('invalid response for $method');
+  }
+
+  static Future<List<Map<String, dynamic>>> gitListRepos(
+    String token, {
+    Map<String, dynamic>? proxy,
+  }) async {
+    final result = await _invoke('git.listRepos', {
+      'token': token,
+      'proxy': proxy,
+    });
+    if (result is! List) return const [];
+    return result.whereType<Map>().map((e) {
+      final m = Map<String, dynamic>.from(e);
+      return <String, dynamic>{
+        'fullName': (m['fullName'] ?? '').toString(),
+        'defaultBranch': (m['defaultBranch'] ?? 'main').toString(),
+        'isPrivate': m['isPrivate'] == true,
+      };
+    }).toList(growable: false);
+  }
+
+  static Future<Map<String, dynamic>> gitCheckStatus({
+    required String token,
+    required String owner,
+    required String repo,
+    String? branch,
+    required String localPath,
+    Map<String, dynamic>? proxy,
+  }) async {
+    final result = await _invoke('git.status', {
+      'token': token,
+      'owner': owner,
+      'repo': repo,
+      'branch': branch,
+      'localPath': localPath,
+      'proxy': proxy,
+    });
+    return _asMap(result, 'git.status');
+  }
+
+  static Future<Map<String, dynamic>> gitPull({
+    required String token,
+    required String owner,
+    required String repo,
+    String? branch,
+    required String localPath,
+    Map<String, dynamic>? proxy,
+  }) async {
+    final result = await _invoke('git.pull', {
+      'token': token,
+      'owner': owner,
+      'repo': repo,
+      'branch': branch,
+      'localPath': localPath,
+      'proxy': proxy,
+    });
+    return _asMap(result, 'git.pull');
+  }
+
+  static Future<String> gitPush({
+    required String token,
+    required String owner,
+    required String repo,
+    String? branch,
+    required String localPath,
+    required String message,
+    Map<String, dynamic>? proxy,
+  }) async {
+    final result = await _invoke('git.push', {
+      'token': token,
+      'owner': owner,
+      'repo': repo,
+      'branch': branch,
+      'localPath': localPath,
+      'message': message,
+      'proxy': proxy,
+    });
+    return result?.toString() ?? '';
+  }
 }

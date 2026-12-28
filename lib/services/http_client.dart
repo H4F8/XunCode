@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'rust_core.dart';
+
 /// Тип прокси из настроек.
 enum ProxyType { direct, http, https, socks5 }
 
@@ -223,10 +225,11 @@ class _SocksRelay {
 
   final ProxySettings cfg;
   ServerSocket? _server;
+  int _nativePort = 0;
   static _SocksRelay? _current;
   static String? _key;
 
-  int get port => _server?.port ?? 0;
+  int get port => _server?.port ?? _nativePort;
 
   static _SocksRelay instance = _SocksRelay._(const ProxySettings());
 
@@ -253,6 +256,22 @@ class _SocksRelay {
   }
 
   Future<void> _start() async {
+    if (RustCore.isAvailable) {
+      try {
+        final nativePort = await RustCore.startProxy(
+          cfg.host,
+          cfg.port,
+          username: cfg.username,
+          password: cfg.password,
+        );
+        if (nativePort > 0) {
+          _nativePort = nativePort;
+          return;
+        }
+      } catch (_) {
+        // Fall back to the Dart relay below.
+      }
+    }
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     _server = server;
     server.listen((client) {
@@ -266,6 +285,12 @@ class _SocksRelay {
     try {
       await s?.close();
     } catch (_) {}
+    if (_nativePort > 0) {
+      _nativePort = 0;
+      try {
+        await RustCore.stopProxy();
+      } catch (_) {}
+    }
   }
 }
 

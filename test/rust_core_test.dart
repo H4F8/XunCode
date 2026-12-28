@@ -117,6 +117,120 @@ void main() {
     expect(await RustCore.extractArchive('/tmp/a.tar.gz', '/w'), 3);
   });
 
+  test('starts, queries and stops native proxy relay', () async {
+    mockCore((method, args) async {
+      switch (method) {
+        case 'proxy.start':
+          return {'ok': true, 'result': 45678};
+        case 'proxy.status':
+          return {
+            'ok': true,
+            'result': {'port': 45678},
+          };
+        case 'proxy.stop':
+          return {'ok': true, 'result': true};
+        default:
+          return {'ok': false, 'error': 'unexpected $method'};
+      }
+    });
+
+    final port = await RustCore.startProxy(
+      '10.0.0.1',
+      1080,
+      username: 'u',
+      password: 'p',
+    );
+    expect(port, 45678);
+    expect(recorded.last['args'], {
+      'host': '10.0.0.1',
+      'port': 1080,
+      'username': 'u',
+      'password': 'p',
+    });
+    expect(await RustCore.proxyPort(), 45678);
+    expect(await RustCore.stopProxy(), isTrue);
+  });
+
+  test('exposes native git sync methods', () async {
+    mockCore((method, args) async {
+      switch (method) {
+        case 'git.listRepos':
+          return {
+            'ok': true,
+            'result': [
+              {
+                'fullName': 'H4F8/XunCode',
+                'defaultBranch': 'main',
+                'isPrivate': false,
+              },
+            ],
+          };
+        case 'git.status':
+        case 'git.pull':
+          return {
+            'ok': true,
+            'result': {
+              'branch': 'main',
+              'headSha': 'abc',
+              'treeSha': 'def',
+              'remoteEmpty': false,
+              'added': ['a.txt'],
+              'modified': <String>[],
+              'deleted': <String>[],
+              'unchanged': 2,
+              'skipped': 0,
+            },
+          };
+        case 'git.push':
+          return {'ok': true, 'result': '0123456789abcdef'};
+        default:
+          return {'ok': false, 'error': 'unexpected $method'};
+      }
+    });
+
+    final proxy = {
+      'type': 'socks5',
+      'host': '127.0.0.1',
+      'port': 1080,
+      'username': 'u',
+      'password': 'p',
+    };
+    final repos = await RustCore.gitListRepos('tok', proxy: proxy);
+    expect(repos.single['fullName'], 'H4F8/XunCode');
+    expect(recorded.last['method'], 'git.listRepos');
+    expect(recorded.last['args'], {'token': 'tok', 'proxy': proxy});
+
+    final status = await RustCore.gitCheckStatus(
+      token: 'tok',
+      owner: 'H4F8',
+      repo: 'XunCode',
+      branch: 'main',
+      localPath: '/w',
+      proxy: proxy,
+    );
+    expect(status['added'], ['a.txt']);
+    expect(recorded.last['method'], 'git.status');
+
+    final pulled = await RustCore.gitPull(
+      token: 'tok',
+      owner: 'H4F8',
+      repo: 'XunCode',
+      localPath: '/w',
+    );
+    expect(pulled['unchanged'], 2);
+    expect(recorded.last['args']['branch'], isNull);
+
+    final sha = await RustCore.gitPush(
+      token: 'tok',
+      owner: 'H4F8',
+      repo: 'XunCode',
+      localPath: '/w',
+      message: 'sync',
+    );
+    expect(sha, '0123456789abcdef');
+    expect(recorded.last['args']['message'], 'sync');
+  });
+
   test('throws RustCoreException when native returns error envelope', () async {
     mockCore((method, args) async {
       return {'ok': false, 'error': 'path is a directory: $method'};
