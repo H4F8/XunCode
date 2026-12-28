@@ -77,6 +77,8 @@ class _TerminalPanelState extends State<TerminalPanel> {
   final StringBuffer _pending = StringBuffer();
   Timer? _flushTimer;
   String? _pendingTabId;
+  bool _ctrlPressed = false;
+  bool _altPressed = false;
 
   List<TermTab> get _tabs => TerminalStore.tabs;
   int get _active => TerminalStore.active;
@@ -286,6 +288,8 @@ class _TerminalPanelState extends State<TerminalPanel> {
           Expanded(
             child: _buildBody(),
           ),
+          if (!_installing && _installError == null && _tabs.isNotEmpty)
+            _buildExtraKeys(),
         ],
       ),
     );
@@ -481,6 +485,115 @@ class _TerminalPanelState extends State<TerminalPanel> {
 
   Future<void> _refit() async {
     await _web?.evaluateJavascript(source: 'termApi.refitAll();');
+  }
+
+  void _sendTerminalText(String text) {
+    final tab = _tabs.elementAtOrNull(_active);
+    if (tab == null) return;
+    var out = text;
+    if (_ctrlPressed && text.length == 1) {
+      final code = text.toUpperCase().codeUnitAt(0);
+      if (code >= 65 && code <= 90) {
+        out = String.fromCharCode(code - 64);
+      }
+      setState(() => _ctrlPressed = false);
+    }
+    if (_altPressed && text.length == 1) {
+      out = '\x1b$text';
+      setState(() => _altPressed = false);
+    }
+    tab.session.write(out);
+  }
+
+  void _sendTerminalKey(String key) {
+    switch (key) {
+      case 'ESC':
+        _sendTerminalText('\x1b');
+        break;
+      case 'TAB':
+        _sendTerminalText('\t');
+        break;
+      case 'UP':
+        _sendTerminalText('\x1b[A');
+        break;
+      case 'DOWN':
+        _sendTerminalText('\x1b[B');
+        break;
+      case 'RIGHT':
+        _sendTerminalText('\x1b[C');
+        break;
+      case 'LEFT':
+        _sendTerminalText('\x1b[D');
+        break;
+      case 'HOME':
+        _sendTerminalText('\x1b[H');
+        break;
+      case 'END':
+        _sendTerminalText('\x1b[F');
+        break;
+      default:
+        _sendTerminalText(key);
+    }
+  }
+
+  Widget _buildExtraKeys() {
+    Widget key(String label, {VoidCallback? onTap, bool active = false}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(4),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 30),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(
+              color: active ? VscodeTheme.accent.withValues(alpha: 0.25) : VscodeTheme.bgTab,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: active ? VscodeTheme.accent : VscodeTheme.border),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: active ? VscodeTheme.fg : VscodeTheme.fgMuted,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: 42,
+      decoration: const BoxDecoration(
+        color: VscodeTheme.bgPanel,
+        border: Border(top: BorderSide(color: VscodeTheme.border)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: [
+            key('ESC', onTap: () => _sendTerminalKey('ESC')),
+            key('TAB', onTap: () => _sendTerminalKey('TAB')),
+            key('CTRL', active: _ctrlPressed, onTap: () => setState(() => _ctrlPressed = !_ctrlPressed)),
+            key('ALT', active: _altPressed, onTap: () => setState(() => _altPressed = !_altPressed)),
+            key('/', onTap: () => _sendTerminalKey('/')),
+            key('\\', onTap: () => _sendTerminalKey(r'\')),
+            key('-', onTap: () => _sendTerminalKey('-')),
+            key('|', onTap: () => _sendTerminalKey('|')),
+            key('HOME', onTap: () => _sendTerminalKey('HOME')),
+            key('END', onTap: () => _sendTerminalKey('END')),
+            key('↑', onTap: () => _sendTerminalKey('UP')),
+            key('↓', onTap: () => _sendTerminalKey('DOWN')),
+            key('←', onTap: () => _sendTerminalKey('LEFT')),
+            key('→', onTap: () => _sendTerminalKey('RIGHT')),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildInstaller() {

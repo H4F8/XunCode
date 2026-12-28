@@ -74,7 +74,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final filesModel = context.read<OpenFilesModel>();
     filesModel.open(OpenFile(uri: path, name: name, content: content));
     unawaited(RecentFiles.push(path, name));
-    _loadInEditor(content, name);
+    _loadInEditor(content, name, uri: path);
     PluginRuntime.instance.fireFileOpen(path);
     _maybeIndexProject(path);
     final width = MediaQuery.of(context).size.width;
@@ -87,7 +87,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _maybeIndexProject(String filePath) {
     // Index the projects root once per project. CompletionService is
-    // idempotent — repeated calls with the same root are cheap.
+    // idempotent вЂ” repeated calls with the same root are cheap.
     try {
       final root = FileService.projectsDir;
       if (CompletionService.instance.projectRoot != root) {
@@ -96,17 +96,50 @@ class _EditorScreenState extends State<EditorScreen> {
     } catch (_) {}
   }
 
-  void _loadInEditor(String content, String name) {
+  Future<void> _syncActiveFile(OpenFilesModel filesModel) async {
+    final active = filesModel.active;
+    final activeUri = active?.uri;
+    if (activeUri == _loadedUri || _switchingFile) return;
+    _switchingFile = true;
+    try {
+      // Save current editor content back into the previously loaded file.
+      final prevUri = _loadedUri;
+      if (prevUri != null && _webCtrl != null && _editorReady) {
+        try {
+          final result = await _webCtrl!.evaluateJavascript(source: 'window.editor.getValue()');
+          if (result != null) {
+            final content = result is String ? result : result.toString();
+            final prev = filesModel.files.where((f) => f.uri == prevUri).toList();
+            if (prev.isNotEmpty) {
+              final wasDirty = prev.first.isDirty;
+              filesModel.updateContent(prevUri, content, dirty: wasDirty);
+            }
+          }
+        } catch (_) {}
+      }
+      if (active != null) {
+        _loadInEditor(active.content, active.name, uri: active.uri);
+      } else {
+        _loadedUri = null;
+      }
+    } finally {
+      _switchingFile = false;
+    }
+  }
+
+  void _loadInEditor(String content, String name, {String? uri}) {
     final lang = _detectLang(name);
     setState(() => _currentLang = lang);
     final ctrl = _webCtrl;
     if (ctrl == null || !_editorReady) {
       _pendingEditorContent = content;
       _pendingEditorName = name;
+      _loadedUri = uri;
       return;
     }
     _pendingEditorContent = null;
     _pendingEditorName = null;
+    _loadedUri = uri;
     ctrl.evaluateJavascript(
       source: 'window.loadFile(${jsonEncode(content)}, ${jsonEncode(lang)}, ${jsonEncode(name)});',
     );
@@ -114,13 +147,15 @@ class _EditorScreenState extends State<EditorScreen> {
 
   bool _saving = false;
   bool _editorReady = false;
-  // Если файл открыт до готовности WebView (переход с домашнего экрана),
-  // контент сохраняем здесь и загружаем в onLoadStop.
+  // Р•СЃР»Рё С„Р°Р№Р» РѕС‚РєСЂС‹С‚ РґРѕ РіРѕС‚РѕРІРЅРѕСЃС‚Рё WebView (РїРµСЂРµС…РѕРґ СЃ РґРѕРјР°С€РЅРµРіРѕ СЌРєСЂР°РЅР°),
+  // РєРѕРЅС‚РµРЅС‚ СЃРѕС…СЂР°РЅСЏРµРј Р·РґРµСЃСЊ Рё Р·Р°РіСЂСѓР¶Р°РµРј РІ onLoadStop.
   String? _pendingEditorContent;
   String? _pendingEditorName;
+  String? _loadedUri;
+  bool _switchingFile = false;
 
   Future<void> _saveActive() async {
-    if (_saving) return; // не даём автосохранению копиться очередью при наборе
+    if (_saving) return; // РЅРµ РґР°С‘Рј Р°РІС‚РѕСЃРѕС…СЂР°РЅРµРЅРёСЋ РєРѕРїРёС‚СЊСЃСЏ РѕС‡РµСЂРµРґСЊСЋ РїСЂРё РЅР°Р±РѕСЂРµ
     _saving = true;
     try {
       final filesModel = context.read<OpenFilesModel>();
@@ -130,7 +165,7 @@ class _EditorScreenState extends State<EditorScreen> {
       if (result == null) return;
       final content = result is String ? result : result.toString();
       await FileService.saveFile(active.uri, content);
-      filesModel.markClean(active.uri);
+      filesModel.updateContent(active.uri, content, dirty: false);
       PluginRuntime.instance.fireSave(active.uri);
     } finally {
       _saving = false;
@@ -144,6 +179,11 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget build(BuildContext context) {
     final filesModel = context.watch<OpenFilesModel>();
     final settings = context.watch<SettingsModel>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _syncActiveFile(filesModel);
+      }
+    });
 
     return LayoutBuilder(
       builder: (ctx, constraints) {
@@ -161,8 +201,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 ),
           body: SafeArea(
             child: filesModel.active == null
-                // Без открытых файлов показываем стартовое меню,
-                // а не полотно редактора.
+                // Р‘РµР· РѕС‚РєСЂС‹С‚С‹С… С„Р°Р№Р»РѕРІ РїРѕРєР°Р·С‹РІР°РµРј СЃС‚Р°СЂС‚РѕРІРѕРµ РјРµРЅСЋ,
+                // Р° РЅРµ РїРѕР»РѕС‚РЅРѕ СЂРµРґР°РєС‚РѕСЂР°.
                 ? EditorHome(
                     onOpenFile: _openFile,
                     onImportFile: _pickAndOpenFile,
@@ -385,7 +425,7 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  /// Шестерёнка с красным огоньком, когда доступно обновление.
+  /// РЁРµСЃС‚РµСЂС‘РЅРєР° СЃ РєСЂР°СЃРЅС‹Рј РѕРіРѕРЅСЊРєРѕРј, РєРѕРіРґР° РґРѕСЃС‚СѓРїРЅРѕ РѕР±РЅРѕРІР»РµРЅРёРµ.
   Widget _settingsNavIcon(bool badge) {
     final icon = const Icon(Icons.settings_outlined, size: 20);
     if (!badge) return icon;
@@ -418,13 +458,17 @@ class _EditorScreenState extends State<EditorScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
       ),
       builder: (sheetCtx) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.55,
-          minChildSize: 0.25,
-          maxChildSize: 0.92,
-          expand: false,
-          builder: (_, __) => TerminalPanel(
-            onClose: () => Navigator.maybePop(sheetCtx),
+        final bottomInset = MediaQuery.of(sheetCtx).viewInsets.bottom;
+        return Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: DraggableScrollableSheet(
+            initialChildSize: 0.55,
+            minChildSize: 0.25,
+            maxChildSize: 0.92,
+            expand: false,
+            builder: (_, __) => TerminalPanel(
+              onClose: () => Navigator.maybePop(sheetCtx),
+            ),
           ),
         );
       },
@@ -443,8 +487,8 @@ class _EditorScreenState extends State<EditorScreen> {
           transparentBackground: true,
           cacheEnabled: true,
           cacheMode: CacheMode.LOAD_DEFAULT,
-          // ВАЖНО: useHybridComposition НЕ включать — в этом режиме у
-          // inappwebview клавиатура перестаёт открываться по тапу.
+          // Р’РђР–РќРћ: useHybridComposition РќР• РІРєР»СЋС‡Р°С‚СЊ вЂ” РІ СЌС‚РѕРј СЂРµР¶РёРјРµ Сѓ
+          // inappwebview РєР»Р°РІРёР°С‚СѓСЂР° РїРµСЂРµСЃС‚Р°С‘С‚ РѕС‚РєСЂС‹РІР°С‚СЊСЃСЏ РїРѕ С‚Р°РїСѓ.
         ),
         onWebViewCreated: (ctrl) {
           _webCtrl = ctrl;
@@ -454,18 +498,18 @@ class _EditorScreenState extends State<EditorScreen> {
         onLoadStop: (ctrl, _) async {
           await _applySettings(settings);
           _editorReady = true;
-          // Загружаем файл, который открыли до готовности WebView, либо
-          // текущий активный файл (на случай пересоздания WebView).
+          // Р—Р°РіСЂСѓР¶Р°РµРј С„Р°Р№Р», РєРѕС‚РѕСЂС‹Р№ РѕС‚РєСЂС‹Р»Рё РґРѕ РіРѕС‚РѕРІРЅРѕСЃС‚Рё WebView, Р»РёР±Рѕ
+          // С‚РµРєСѓС‰РёР№ Р°РєС‚РёРІРЅС‹Р№ С„Р°Р№Р» (РЅР° СЃР»СѓС‡Р°Р№ РїРµСЂРµСЃРѕР·РґР°РЅРёСЏ WebView).
           final pendingContent = _pendingEditorContent;
           final pendingName = _pendingEditorName;
           _pendingEditorContent = null;
           _pendingEditorName = null;
           if (pendingContent != null && pendingName != null) {
-            _loadInEditor(pendingContent, pendingName);
+            _loadInEditor(pendingContent, pendingName, uri: _loadedUri);
           } else {
             final active = context.read<OpenFilesModel>().active;
             if (active != null) {
-              _loadInEditor(active.content, active.name);
+              _loadInEditor(active.content, active.name, uri: active.uri);
             }
           }
           if (_editorBridge != null) {
@@ -523,10 +567,15 @@ class _EditorScreenState extends State<EditorScreen> {
       callback: (args) {
         final filesModel = context.read<OpenFilesModel>();
         final active = filesModel.active;
-        if (active != null) filesModel.markDirty(active.uri);
-        PluginRuntime.instance.fireEditorChange(
-          args.isNotEmpty ? args[0]?.toString() ?? '' : '',
-        );
+        final content = args.isNotEmpty ? args[0]?.toString() ?? '' : null;
+        if (active != null) {
+          if (content != null) {
+            filesModel.updateContent(active.uri, content, dirty: true);
+          } else {
+            filesModel.markDirty(active.uri);
+          }
+        }
+        PluginRuntime.instance.fireEditorChange(content ?? '');
         if (settings.autoSave == 'afterDelay') {
           Future.delayed(const Duration(seconds: 1), _saveActive);
         }
@@ -536,9 +585,14 @@ class _EditorScreenState extends State<EditorScreen> {
       handlerName: 'saveFile',
       callback: (args) async {
         if (args.length < 2) return;
-        await FileService.saveFile(args[0], args[1]);
-        if (mounted) context.read<OpenFilesModel>().markClean(args[0]);
-        PluginRuntime.instance.fireSave(args[0]);
+        final uri = args[0]?.toString() ?? '';
+        final content = args[1]?.toString() ?? '';
+        await FileService.saveFile(uri, content);
+        if (mounted) {
+          final filesModel = context.read<OpenFilesModel>();
+          filesModel.updateContent(uri, content, dirty: false);
+        }
+        PluginRuntime.instance.fireSave(uri);
       },
     );
     ctrl.addJavaScriptHandler(
@@ -711,3 +765,4 @@ class _PhoneDrawer extends StatelessWidget {
     );
   }
 }
+

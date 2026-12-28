@@ -62,4 +62,12 @@ class OpenFilesModel extends ChangeNotifier {
     if (idx >= 0) files[idx].isDirty = false;
     notifyListeners();
   }
+
+  void updateContent(String uri, String content, {bool dirty = true}) {
+    final idx = files.indexWhere((f) => f.uri == uri);
+    if (idx < 0) return;
+    files[idx].content = content;
+    files[idx].isDirty = dirty;
+    notifyListeners();
+  }
 }

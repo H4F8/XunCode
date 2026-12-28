@@ -22,7 +22,7 @@ class SettingsService {
   String get editorTheme => _prefs.getString('editor.theme') ?? 'xuncode-dark';
   int get tabSize => _prefs.getInt('tabSize') ?? 2;
   bool get wordWrap => _prefs.getBool('wordWrap') ?? true;
-  String get autoSave => _prefs.getString('autoSave') ?? 'off';
+  String get autoSave => _prefs.getString('autoSave') ?? 'afterDelay';
   bool get developerMode => _prefs.getBool('developerMode') ?? false;
   String get language => _prefs.getString('language') ?? 'system';
 

@@ -385,7 +385,14 @@ require(['vs/editor/editor.main'], function() {
   // Content change → Flutter
   window.editor.onDidChangeModelContent(function() {
     if (window.flutter_inappwebview) {
-      window.flutter_inappwebview.callHandler('onContentChange');
+      window.flutter_inappwebview.callHandler('onContentChange', window.editor.getValue());
+    }
+  });
+
+  // Ctrl/Cmd+S -> save
+  window.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function() {
+    if (window.flutter_inappwebview) {
+      window.flutter_inappwebview.callHandler('saveFile', window.__xc_currentPath || '', window.editor.getValue());
     }
   });
 
