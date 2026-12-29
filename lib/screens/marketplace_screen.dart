@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../app/theme.dart';
 import '../models/plugin.dart';
@@ -767,6 +768,26 @@ class _PluginIcon extends StatelessWidget {
   final double size;
   const _PluginIcon({required this.iconUrl, required this.size});
 
+  Widget _fallback() => Icon(Icons.extension,
+      color: VscodeTheme.accent, size: size * 0.55);
+
+  Widget _image() {
+    final v = (iconUrl ?? '').trim();
+    if (v.isEmpty) return _fallback();
+    if (v.startsWith('data:image/')) {
+      final comma = v.indexOf(',');
+      if (comma > 0) {
+        try {
+          final bytes = base64Decode(v.substring(comma + 1).replaceAll(RegExp(r'\s+'), ''));
+          return Image.memory(bytes, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _fallback());
+        } catch (_) {}
+      }
+    }
+    return Image.network(v, fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _fallback());
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -776,18 +797,10 @@ class _PluginIcon extends StatelessWidget {
         color: VscodeTheme.bgInput,
         borderRadius: BorderRadius.circular(6),
       ),
-      child: (iconUrl != null && iconUrl!.isNotEmpty)
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image.network(
-                iconUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Icon(Icons.extension,
-                    color: VscodeTheme.accent, size: size * 0.55),
-              ),
-            )
-          : Icon(Icons.extension,
-              color: VscodeTheme.accent, size: size * 0.55),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: _image(),
+      ),
     );
   }
 }

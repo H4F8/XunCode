@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>XunCode Plugins Marketplace</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
 <style>
 :root {
   --bg: #0f1218;
@@ -884,11 +886,11 @@ footer {
 <!-- ── Header ─────────────────────────────────────────────────────── -->
 <header>
   <div class="header-inner">
-    <a href="#" class="logo" onclick="showSection('browse'); return false;">
-      <div class="logo-icon">XC</div>
+        <a href="#" class="logo" onclick="showSection('browse'); return false;">
+      <img src="/icon.png" alt="XunCode" style="width:36px;height:36px;flex:0 0 36px;border-radius:10px;box-shadow:0 6px 18px rgba(47,129,247,.28);object-fit:cover;background:#1a202b;">
       <div>
         <div class="logo-text">XunCode Marketplace</div>
-        <div class="logo-sub">Плагины для редактора</div>
+        <div class="logo-sub">??????? ??? XunCode</div>
       </div>
     </a>
     <nav>
@@ -1088,12 +1090,28 @@ function emptyState(icon, title, text, compact) {
     ${text ? `<div class="empty-text">${text}</div>` : ''}
   </div>`;
 }
-function pluginIcon(icon) {
+function resolvePluginIcon(icon, githubUrl) {
   const val = String(icon == null ? '' : icon).trim();
-  if (/^(https?:\/\/|data:image\/)/i.test(val)) {
-    return `<img src="${esc(val)}" alt="" loading="lazy">`;
+  if (!val) return '';
+  if (/^(https?:\/\/|data:image\/)/i.test(val)) return val;
+  if (/^[A-Za-z0-9+/=\r\n]+$/.test(val) && val.length > 64) {
+    return `data:image/png;base64,${val.replace(/\s+/g, '')}`;
   }
-  return esc(val || '🧩');
+  if (/^[\w.\-\/]+\.(png|jpe?g|webp|gif|svg)$/i.test(val) && githubUrl) {
+    const m = String(githubUrl).trim().match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/]+?)(?:\.git)?\/?$/i);
+    if (m) {
+      const clean = val.replace(/^\/+/, '');
+      return `https://raw.githubusercontent.com/${m[1]}/${m[2]}/main/${clean}`;
+    }
+  }
+  return '';
+}
+
+function pluginIcon(icon, githubUrl) {
+  const src = resolvePluginIcon(icon, githubUrl);
+  if (src) return `<img src="${esc(src)}" alt="" loading="lazy">`;
+  const val = String(icon == null ? '' : icon).trim();
+  return esc(val || '??');
 }
 
 let searchTimer = null;
@@ -1154,7 +1172,7 @@ function renderPlugins() {
   grid.innerHTML = list.map(p => `
     <div class="plugin-card" onclick="showDetail('${esc(p.id)}')">
       <div class="card-top">
-        <div class="card-icon">${pluginIcon(p.icon)}</div>
+        <div class="card-icon">${pluginIcon(p.icon, p.githubUrl)}</div>
         <div class="card-info">
           <h3>${esc(p.name || p.id)}</h3>
           <div class="card-meta">

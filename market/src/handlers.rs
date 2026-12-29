@@ -730,6 +730,29 @@ async fn fetch_repo_manifest(client: &reqwest::Client, github_url: &str) -> Opti
     None
 }
 
+fn resolve_plugin_icon(icon: &str, github_url: &str) -> String {
+    let val = icon.trim();
+    if val.is_empty() { return String::new(); }
+    let lower = val.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("data:image/") {
+        return val.to_string();
+    }
+    // raw base64
+    let compact: String = val.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.len() > 64 && compact.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '=') {
+        return format!("data:image/png;base64,{}", compact);
+    }
+    // relative file in repo
+    let is_image = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"].iter().any(|ext| lower.ends_with(ext));
+    if is_image {
+        if let Some((owner, repo)) = parse_github_repo(github_url) {
+            let clean = val.trim_start_matches('/');
+            return format!("https://raw.githubusercontent.com/{}/{}/main/{}", owner, repo, clean);
+        }
+    }
+    val.to_string()
+}
+
 pub async fn admin_refresh_plugins(
     State(store): State<AppState>,
     headers: HeaderMap,
@@ -799,6 +822,13 @@ pub async fn admin_refresh_plugins(
                     obj.insert("dependencies".into(), deps.clone());
                     changed = true;
                 }
+            }
+        }
+        if let Some(icon) = manifest.get("icon").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            let resolved = resolve_plugin_icon(icon, &github_url);
+            if !resolved.is_empty() && obj.get("icon").and_then(|x| x.as_str()) != Some(resolved.as_str()) {
+                obj.insert("icon".into(), json!(resolved));
+                changed = true;
             }
         }
         if changed {

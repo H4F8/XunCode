@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../app/theme.dart';
@@ -152,15 +153,24 @@ class _PluginDetailsScreenState extends State<PluginDetailsScreen> {
             border: Border.all(color: VscodeTheme.border),
           ),
           alignment: Alignment.center,
-          child: p.icon != null && p.icon!.isNotEmpty
+          child: (p.icon != null && p.icon!.trim().isNotEmpty)
               ? ClipRRect(
                   borderRadius: BorderRadius.circular(6),
-                  child: Image.network(
-                    p.icon!,
-                    width: 48, height: 48, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        const Icon(Icons.extension, color: VscodeTheme.accent, size: 28),
-                  ),
+                  child: () {
+                    final v = p.icon!.trim();
+                    if (v.startsWith('data:image/')) {
+                      final comma = v.indexOf(',');
+                      if (comma > 0) {
+                        try {
+                          final bytes = base64Decode(v.substring(comma + 1).replaceAll(RegExp(r'\s+'), ''));
+                          return Image.memory(bytes, width: 48, height: 48, fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.extension, color: VscodeTheme.accent, size: 28));
+                        } catch (_) {}
+                      }
+                    }
+                    return Image.network(v, width: 48, height: 48, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.extension, color: VscodeTheme.accent, size: 28));
+                  }(),
                 )
               : const Icon(Icons.extension, color: VscodeTheme.accent, size: 28),
         ),
