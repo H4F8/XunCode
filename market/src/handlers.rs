@@ -787,6 +787,20 @@ pub async fn admin_refresh_plugins(
                 changed = true;
             }
         }
+        if let Some(ptype) = manifest.get("type").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+            if obj.get("type").and_then(|x| x.as_str()) != Some(ptype) {
+                obj.insert("type".into(), json!(ptype));
+                changed = true;
+            }
+        }
+        if let Some(deps) = manifest.get("dependencies") {
+            if deps.is_array() || deps.is_object() {
+                if obj.get("dependencies") != Some(deps) {
+                    obj.insert("dependencies".into(), deps.clone());
+                    changed = true;
+                }
+            }
+        }
         if changed {
             obj.insert("updatedAt".into(), json!(iso_now()));
             updated += 1;

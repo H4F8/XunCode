@@ -197,7 +197,129 @@ class PluginService {
     return installed;
   }
 
-  static Future<InstalledPlugin> installFromGithub(String githubUrl) async {    final cleaned = _cleanGithubUrl(githubUrl);
+  static Future<Plugin?> findMarketplacePluginById(String id) async {
+    final list = await fetchMarketplace();
+    for (final p in list) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  static Future<InstalledPlugin?> getInstalled(String id) async {
+    final list = await listInstalled();
+    for (final p in list) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  static Future<List<String>> dependentsOf(String id) async {
+    final list = await listInstalled();
+    final out = <String>[];
+    for (final p in list) {
+      if (p.id == id) continue;
+      if (p.dependencies.contains(id)) out.add(p.id);
+    }
+    return out;
+  }
+
+  static Future<InstalledPlugin> installPluginById(String id, {Set<String>? seen, String constraint = '*'}) async {
+    final existing = await getInstalled(id);
+    if (existing != null) {
+      if (!versionSatisfies(existing.version, constraint)) {
+        final plugin = await findMarketplacePluginById(id);
+        if (plugin != null && versionSatisfies(plugin.version, constraint)) {
+          return installFromGithub(plugin.githubUrl, seen: seen);
+        }
+        throw Exception('Installed dependency $id ${existing.version} does not satisfy $constraint');
+      }
+      return existing;
+    }
+    final plugin = await findMarketplacePluginById(id);
+    if (plugin == null) {
+      throw Exception('Dependency plugin not found in marketplace: $id');
+    }
+    if (!versionSatisfies(plugin.version, constraint)) {
+      throw Exception('Dependency $id version ${plugin.version} does not satisfy $constraint');
+    }
+    return installFromGithub(plugin.githubUrl, seen: seen);
+  }
+
+  static List<int> _parseSemver(String v) {
+    final clean = v.trim().replaceFirst(RegExp(r'^[vV]'), '').split('-').first.split('+').first;
+    final parts = clean.split('.');
+    int p(int i) => i < parts.length ? int.tryParse(parts[i].replaceAll(RegExp(r'[^0-9]'), '')) ?? 0 : 0;
+    return [p(0), p(1), p(2)];
+  }
+
+  static int _cmpSemver(String a, String b) {
+    final aa = _parseSemver(a);
+    final bb = _parseSemver(b);
+    for (var i = 0; i < 3; i++) {
+      if (aa[i] != bb[i]) return aa[i].compareTo(bb[i]);
+    }
+    return 0;
+  }
+
+  static bool versionSatisfies(String version, String constraint) {
+    final c = constraint.trim();
+    if (c.isEmpty || c == '*' || c == 'latest') return true;
+    if (c.startsWith('^')) {
+      final base = c.substring(1).trim();
+      final b = _parseSemver(base);
+      final v = _parseSemver(version);
+      if (_cmpSemver(version, base) < 0) return false;
+      if (b[0] > 0) return v[0] == b[0];
+      if (b[1] > 0) return v[0] == 0 && v[1] == b[1];
+      return v[0] == 0 && v[1] == 0 && v[2] == b[2];
+    }
+    if (c.startsWith('>=')) return _cmpSemver(version, c.substring(2).trim()) >= 0;
+    if (c.startsWith('<=')) return _cmpSemver(version, c.substring(2).trim()) <= 0;
+    if (c.startsWith('>')) return _cmpSemver(version, c.substring(1).trim()) > 0;
+    if (c.startsWith('<')) return _cmpSemver(version, c.substring(1).trim()) < 0;
+    if (c.startsWith('=')) return _cmpSemver(version, c.substring(1).trim()) == 0;
+    return _cmpSemver(version, c) == 0;
+  }
+
+  static Future<void> installDependenciesFor(InstalledPlugin p, {Set<String>? seen}) async {
+    final constraints = p.dependencyConstraints;
+    if (constraints.isEmpty) return;
+    final stack = seen ?? <String>{};
+    for (final entry in constraints.entries) {
+      final depId = entry.key;
+      final constraint = entry.value;
+      if (depId == p.id) continue;
+      final installed = await getInstalled(depId);
+      if (installed != null) {
+        if (!versionSatisfies(installed.version, constraint)) {
+          // Try to update dependency from marketplace.
+          final market = await findMarketplacePluginById(depId);
+          if (market != null && versionSatisfies(market.version, constraint)) {
+            await installFromGithub(market.githubUrl, seen: stack);
+          } else {
+            throw Exception('Dependency $depId version ${installed.version} does not satisfy $constraint');
+          }
+        }
+        final refreshed = await getInstalled(depId);
+        if (refreshed != null) {
+          await installDependenciesFor(refreshed, seen: stack);
+        }
+        continue;
+      }
+      if (stack.contains(depId)) {
+        throw Exception('Circular plugin dependency: $depId');
+      }
+      stack.add(depId);
+      try {
+        final dep = await installPluginById(depId, seen: stack, constraint: constraint);
+        await installDependenciesFor(dep, seen: stack);
+      } finally {
+        stack.remove(depId);
+      }
+    }
+  }
+
+  static Future<InstalledPlugin> installFromGithub(String githubUrl, {Set<String>? seen}) async {    final cleaned = _cleanGithubUrl(githubUrl);
     final tmpDir = await _tmpDir();
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final zipFile = File('${tmpDir.path}/plugin-$stamp.zip');
@@ -307,7 +429,20 @@ class PluginService {
       manifest: Map<String, dynamic>.from(manifest),
     );
 
+    final stack = seen ?? <String>{};
+    if (stack.contains(id)) {
+      await _saveInstalled(installed);
+      invalidateMarketplaceCache();
+      unawaited(_reportDownload(id));
+      return installed;
+    }
+    stack.add(id);
     await _saveInstalled(installed);
+    try {
+      await installDependenciesFor(installed, seen: stack);
+    } finally {
+      stack.remove(id);
+    }
     invalidateMarketplaceCache();
     unawaited(_reportDownload(id));
     return installed;
@@ -333,7 +468,11 @@ class PluginService {
     }
   }
 
-  static Future<void> uninstall(String id) async {
+  static Future<void> uninstall(String id, {bool force = false}) async {
+    final dependents = await dependentsOf(id);
+    if (!force && dependents.isNotEmpty) {
+      throw Exception('?????? ???????: ?? ????? ??????? ??????? ${dependents.join(', ')}');
+    }
     final list = await listInstalled();
     final filtered = list.where((p) => p.id != id).toList();
     await _writeAll(filtered);

@@ -171,16 +171,24 @@ class _PluginDetailsScreenState extends State<PluginDetailsScreen> {
             children: [
               Text(p.name, style: const TextStyle(color: VscodeTheme.fg, fontSize: 18, fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
-              Text('${p.author} · v${p.version}',
+              Text('${p.author} · v${p.version}${p.isLibrary ? ' · LIB' : ''}',
                 style: const TextStyle(color: VscodeTheme.fgMuted, fontSize: 12)),
               const SizedBox(height: 6),
               StarRow(rating: p.rating, reviewsCount: p.reviewsCount, downloads: p.downloads),
-              if (p.tags.isNotEmpty) ...[
+              if (p.tags.isNotEmpty || p.isLibrary) ...[
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 4, runSpacing: 4,
-                  children: p.tags.map((t) => _tagChip(t)).toList(),
+                  children: [
+                    if (p.isLibrary) _tagChip('library'),
+                    ...p.tags.map((t) => _tagChip(t)),
+                  ],
                 ),
+              ],
+              if (p.dependencies.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('???????????: ${p.dependencies.join(', ')}',
+                  style: const TextStyle(color: VscodeTheme.fgMuted, fontSize: 11)),
               ],
             ],
           ),

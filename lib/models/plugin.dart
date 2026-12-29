@@ -11,6 +11,8 @@ class Plugin {
   final String? icon;
   final List<String> tags;
   final List<String> platforms;
+  final String type;
+  final List<String> dependencies;
 
   const Plugin({
     required this.id,
@@ -25,7 +27,11 @@ class Plugin {
     this.icon,
     this.tags = const [],
     this.platforms = const ['android'],
+    this.type = 'plugin',
+    this.dependencies = const [],
   });
+
+  bool get isLibrary => type == 'library';
 
   factory Plugin.fromJson(Map<String, dynamic> j) => Plugin(
         id: (j['id'] ?? '').toString(),
@@ -44,6 +50,12 @@ class Plugin {
         platforms: (j['platforms'] is List)
             ? (j['platforms'] as List).map((e) => e.toString()).toList()
             : const ['android'],
+        type: (j['type'] ?? 'plugin').toString(),
+        dependencies: (j['dependencies'] is List)
+            ? (j['dependencies'] as List).map((e) => e.toString()).toList()
+            : (j['dependencies'] is Map)
+                ? (j['dependencies'] as Map).keys.map((e) => e.toString()).toList()
+                : const [],
       );
 
   Map<String, dynamic> toJson() => {
@@ -59,6 +71,8 @@ class Plugin {
         'icon': icon,
         'tags': tags,
         'platforms': platforms,
+        'type': type,
+        'dependencies': dependencies,
       };
 }
 
@@ -91,6 +105,21 @@ class InstalledPlugin {
     if (deps is List) return deps.map((e) => e.toString()).toList();
     if (deps is Map) return deps.keys.map((e) => e.toString()).toList();
     return const [];
+  }
+
+  Map<String, String> get dependencyConstraints {
+    final deps = manifest['dependencies'];
+    if (deps is Map) {
+      final out = <String, String>{};
+      deps.forEach((k, v) {
+        out[k.toString()] = v?.toString() ?? '*';
+      });
+      return out;
+    }
+    if (deps is List) {
+      return {for (final e in deps) e.toString(): '*'};
+    }
+    return const {};
   }
 
   bool get isLibrary => manifest['type']?.toString() == 'library';

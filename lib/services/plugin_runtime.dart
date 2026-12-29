@@ -54,40 +54,53 @@ class PluginRuntime {
     }
   }
 
+  final Set<String> _activating = {};
+
   Future<void> activate(InstalledPlugin p) async {
     if (_editor == null) return;
     if (_active.containsKey(p.id)) return;
-
-    // Load declared dependencies first (libraries/plugins).
-    if (p.dependencies.isNotEmpty) {
-      final installed = await PluginService.listInstalled();
-      for (final depId in p.dependencies) {
-        if (_active.containsKey(depId)) continue;
-        final dep = installed.where((x) => x.id == depId).toList();
-        if (dep.isEmpty) {
-          _uiNotifier?.call('Plugin "${p.name}": missing dependency $depId', isError: true);
-          continue;
-        }
-        await activate(dep.first);
-      }
-    }
-
-    final sandbox = PluginSandbox(
-      plugin: p,
-      editor: _editor!,
-      onUiMessage: (msg, {bool isError = false}) {
-        _uiNotifier?.call(msg, isError: isError);
-      },
-      onOpenFile: _openFile,
-      onShowInputBox: _showInputBox,
-      onShowQuickPick: _showQuickPick,
-    );
+    if (_activating.contains(p.id)) return;
+    _activating.add(p.id);
     try {
-      await sandbox.load();
-      _active[p.id] = sandbox;
-    } catch (e) {
-      _uiNotifier?.call('Plugin "${p.name}" failed to load: $e', isError: true);
-      await sandbox.dispose();
+      // Load declared dependencies first (libraries/plugins).
+      if (p.dependencies.isNotEmpty) {
+        final installed = await PluginService.listInstalled();
+        for (final depId in p.dependencies) {
+          if (_active.containsKey(depId)) continue;
+          var dep = installed.where((x) => x.id == depId).toList();
+          if (dep.isEmpty) {
+            try {
+              final installedDep = await PluginService.installPluginById(depId);
+              dep = [installedDep];
+              _uiNotifier?.call('Installed dependency: $depId');
+            } catch (e) {
+              _uiNotifier?.call('Plugin "${p.name}": dependency $depId unavailable: $e', isError: true);
+              continue;
+            }
+          }
+          await activate(dep.first);
+        }
+      }
+
+      final sandbox = PluginSandbox(
+        plugin: p,
+        editor: _editor!,
+        onUiMessage: (msg, {bool isError = false}) {
+          _uiNotifier?.call(msg, isError: isError);
+        },
+        onOpenFile: _openFile,
+        onShowInputBox: _showInputBox,
+        onShowQuickPick: _showQuickPick,
+      );
+      try {
+        await sandbox.load();
+        _active[p.id] = sandbox;
+      } catch (e) {
+        _uiNotifier?.call('Plugin "${p.name}" failed to load: $e', isError: true);
+        await sandbox.dispose();
+      }
+    } finally {
+      _activating.remove(p.id);
     }
   }
 
