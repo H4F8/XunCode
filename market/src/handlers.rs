@@ -730,6 +730,15 @@ async fn fetch_repo_manifest(client: &reqwest::Client, github_url: &str) -> Opti
     None
 }
 
+fn parse_github_repo(github_url: &str) -> Option<(String, String)> {
+    let rest = github_url.trim().strip_prefix("https://github.com/")?;
+    let mut parts = rest.split('/').filter(|p| !p.is_empty());
+    let owner = parts.next()?.to_string();
+    let repo = parts.next()?.trim_end_matches(".git").to_string();
+    if owner.is_empty() || repo.is_empty() { return None; }
+    Some((owner, repo))
+}
+
 fn resolve_plugin_icon(icon: &str, github_url: &str) -> String {
     let val = icon.trim();
     if val.is_empty() { return String::new(); }

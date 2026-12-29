@@ -689,11 +689,11 @@ class _PluginCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: VscodeTheme.purple.withOpacity(0.15),
+                        color: VscodeTheme.yellow.withOpacity(0.15),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: VscodeTheme.purple.withOpacity(0.4)),
+                        border: Border.all(color: VscodeTheme.yellow.withOpacity(0.4)),
                       ),
-                      child: const Text('LIB', style: TextStyle(color: VscodeTheme.purple, fontSize: 10)),
+                      child: const Text('LIB', style: TextStyle(color: VscodeTheme.yellow, fontSize: 10)),
                     ),
                   ...plugin.platforms.take(2).map((p) => Container(
                         padding: const EdgeInsets.symmetric(
