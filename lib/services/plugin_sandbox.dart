@@ -468,6 +468,13 @@ class PluginSandbox {
       case 'settings.onDidChange':
         return {'dispose': () {}};
 
+      // plugins/libs
+      case 'plugins.requireLib':
+        final id = p['id']?.toString() ?? '';
+        final lib = await PluginService.readPluginCodeById(id);
+        if (lib == null) throw Exception('Library plugin not installed: $id');
+        return lib;
+
       default:
         throw Exception('Unknown method: $method');
     }
@@ -1175,6 +1182,20 @@ class PluginSandbox {
         };
 
         // ── assemble ────────────────────────────────────────────────────
+        const __libCache = {};
+        async function __loadLib(id) {
+          id = String(id || '');
+          if (__libCache[id]) return __libCache[id].exports;
+          const r = await invoke('plugins.requireLib', { id });
+          if (!r || !r.code) throw new Error('Library not found: ' + id);
+          const mod = { exports: {} };
+          __libCache[id] = mod;
+          const fn = new Function('module', 'exports', 'xuncode', 'vscode', r.code);
+          const res = fn(mod, mod.exports, window.xuncode, window.vscode);
+          if (res && typeof res.then === 'function') await res;
+          return mod.exports;
+        }
+
         window.xuncode = {
           editor, ui, storage, http, fs, workspace, terminal, process, settings,
           commands: commandsApi,
@@ -1185,6 +1206,8 @@ class PluginSandbox {
             onCursorMove: (cb) => on('onCursorMove', cb),
             onSettingsChange: (cb) => on('onSettingsChange', cb),
           },
+          libs: { require: __loadLib },
+          plugins: { require: __loadLib },
         };
         window.vscode = window.xuncode; // обратная совместимость старых плагинов
 

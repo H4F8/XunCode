@@ -369,6 +369,19 @@ class PluginService {
     return f.readAsString();
   }
 
+  static Future<Map<String, dynamic>?> readPluginCodeById(String id) async {
+    final list = await listInstalled();
+    final matches = list.where((p) => p.id == id).toList();
+    if (matches.isEmpty) return null;
+    final p = matches.first;
+    final code = await readPluginCode(p);
+    return {
+      'id': p.id,
+      'code': code,
+      'manifest': p.manifest,
+    };
+  }
+
   static Future<void> _saveInstalled(InstalledPlugin p) async {
     final list = await listInstalled();
     list.removeWhere((e) => e.id == p.id);

@@ -86,6 +86,15 @@ class InstalledPlugin {
           ? (manifest['permissions'] as List).map((e) => e.toString()).toList()
           : const [];
 
+  List<String> get dependencies {
+    final deps = manifest['dependencies'];
+    if (deps is List) return deps.map((e) => e.toString()).toList();
+    if (deps is Map) return deps.keys.map((e) => e.toString()).toList();
+    return const [];
+  }
+
+  bool get isLibrary => manifest['type']?.toString() == 'library';
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'version': version,

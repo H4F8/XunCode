@@ -57,6 +57,21 @@ class PluginRuntime {
   Future<void> activate(InstalledPlugin p) async {
     if (_editor == null) return;
     if (_active.containsKey(p.id)) return;
+
+    // Load declared dependencies first (libraries/plugins).
+    if (p.dependencies.isNotEmpty) {
+      final installed = await PluginService.listInstalled();
+      for (final depId in p.dependencies) {
+        if (_active.containsKey(depId)) continue;
+        final dep = installed.where((x) => x.id == depId).toList();
+        if (dep.isEmpty) {
+          _uiNotifier?.call('Plugin "${p.name}": missing dependency $depId', isError: true);
+          continue;
+        }
+        await activate(dep.first);
+      }
+    }
+
     final sandbox = PluginSandbox(
       plugin: p,
       editor: _editor!,
