@@ -1111,7 +1111,8 @@ function pluginIcon(icon, githubUrl) {
   const src = resolvePluginIcon(icon, githubUrl);
   if (src) return `<img src="${esc(src)}" alt="" loading="lazy">`;
   const val = String(icon == null ? '' : icon).trim();
-  return esc(val || '??');
+  if (val) return esc(val);
+  return ICONS.package;
 }
 
 let searchTimer = null;
