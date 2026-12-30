@@ -475,6 +475,36 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Widget _buildQuickActionBar() {
+    Widget btn(IconData icon, String tip, VoidCallback onTap) {
+      return IconButton(
+        icon: Icon(icon, size: 18, color: VscodeTheme.fgMuted),
+        tooltip: tip,
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 34),
+        onPressed: onTap,
+      );
+    }
+    return Container(
+      height: 36,
+      decoration: const BoxDecoration(
+        color: VscodeTheme.bgSidebar,
+        border: Border(top: BorderSide(color: VscodeTheme.border)),
+      ),
+      child: Row(
+        children: [
+          btn(Icons.undo, 'Отменить', () => _editorBridge?.undo()),
+          btn(Icons.redo, 'Повторить', () => _editorBridge?.redo()),
+          btn(Icons.search, 'Поиск', _showFindSheet),
+          btn(Icons.save_outlined, 'Сохранить', _saveActive),
+          const Spacer(),
+          btn(Icons.bolt_outlined, 'Команды плагинов', () => showPluginCommandPalette(context)),
+        ],
+      ),
+    );
+  }
+
   Widget _buildQuickSymbolBar() {
     const keys = ['Tab', '{', '}', '(', ')', '[', ']', ';', ':', '=', '"', "'", '<', '>', '/', '\\', '|', '&'];
     return Container(
