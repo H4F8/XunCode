@@ -107,6 +107,9 @@ class PluginSandbox {
       return;
     }
     try {
+      await _ctrl?.evaluateJavascript(source: 'window.__plugin_deactivate && window.__plugin_deactivate();');
+    } catch (_) {}
+    try {
       await _headless?.dispose();
     } catch (_) {}
     _headless = null;
@@ -1295,6 +1298,7 @@ class PluginSandbox {
         window.__plugin_activate = function () {
           try {
             const ex = window.module.exports || window.exports || {};
+            window.__plugin_exports = ex;
             if (typeof ex.activate === 'function') {
               ex.activate(window.xuncode);
               return;
@@ -1308,6 +1312,19 @@ class PluginSandbox {
               } catch (e) { console.error('acode plugin init failed', e); }
             }
           } catch (e) { console.error('plugin activate failed', e); }
+        };
+
+        window.__plugin_deactivate = function () {
+          try {
+            const ex = window.__plugin_exports || window.module.exports || window.exports || {};
+            if (typeof ex.deactivate === 'function') ex.deactivate();
+          } catch (e) { console.error('plugin deactivate failed', e); }
+          try {
+            const ids = Object.keys(__acodePluginUnmounts || {});
+            for (const id of ids) {
+              try { typeof __acodePluginUnmounts[id] === 'function' && __acodePluginUnmounts[id](); } catch (e) { console.error('acode unmount failed', e); }
+            }
+          } catch (_) {}
         };
       })();
     ''';
