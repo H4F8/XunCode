@@ -331,7 +331,7 @@ class _EditorScreenState extends State<EditorScreen> {
           language: _currentLang,
           line: _line,
           col: _col,
-          onLangTap: () {},
+          onLangTap: _pickLanguage,
           engineLabel: settings.editorEngine == 'codemirror' ? 'CM6' : 'Monaco',
         ),
       ],
@@ -342,6 +342,35 @@ class _EditorScreenState extends State<EditorScreen> {
     final b = _editorBridge;
     if (b == null) return;
     await b.insertText(text);
+  }
+
+  Future<void> _pickLanguage() async {
+    const langs = <String>['plaintext','dart','javascript','typescript','json','html','css','python','java','kotlin','cpp','c','rust','go','php','sql','xml','yaml','markdown','shell'];
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: VscodeTheme.bgSidebar,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('\u042f\u0437\u044b\u043a', style: TextStyle(color: VscodeTheme.fg, fontSize: 14, fontWeight: FontWeight.w600)),
+            ),
+            for (final l in langs)
+              ListTile(
+                dense: true,
+                title: Text(l, style: const TextStyle(color: VscodeTheme.fg, fontSize: 13)),
+                trailing: l == _currentLang ? const Icon(Icons.check, color: VscodeTheme.accent, size: 16) : null,
+                onTap: () => Navigator.pop(ctx, l),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == _currentLang) return;
+    setState(() => _currentLang = picked);
+    await _editorBridge?.setLanguage(picked);
   }
 
   Future<void> _showFindSheet() async {
@@ -542,7 +571,7 @@ class _EditorScreenState extends State<EditorScreen> {
           language: _currentLang,
           line: _line,
           col: _col,
-          onLangTap: () {},
+          onLangTap: _pickLanguage,
           engineLabel: settings.editorEngine == 'codemirror' ? 'CM6' : 'Monaco',
         ),
       ],
