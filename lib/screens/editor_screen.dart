@@ -332,6 +332,7 @@ class _EditorScreenState extends State<EditorScreen> {
           line: _line,
           col: _col,
           onLangTap: () {},
+          engineLabel: settings.editorEngine == 'codemirror' ? 'CM6' : 'Monaco',
         ),
       ],
     );
@@ -525,6 +526,7 @@ class _EditorScreenState extends State<EditorScreen> {
           line: _line,
           col: _col,
           onLangTap: () {},
+          engineLabel: settings.editorEngine == 'codemirror' ? 'CM6' : 'Monaco',
         ),
       ],
     );

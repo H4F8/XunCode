@@ -8,6 +8,7 @@ class VscodeStatusBar extends StatelessWidget {
   final int line;
   final int col;
   final VoidCallback onLangTap;
+  final String? engineLabel;
 
   const VscodeStatusBar({
     super.key,
@@ -16,6 +17,7 @@ class VscodeStatusBar extends StatelessWidget {
     required this.line,
     required this.col,
     required this.onLangTap,
+    this.engineLabel,
   });
 
   @override
@@ -39,6 +41,10 @@ class VscodeStatusBar extends StatelessWidget {
               () {}),
           const SizedBox(width: 8),
           _item(language, onLangTap),
+          if (engineLabel != null && engineLabel!.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            _item(engineLabel!, () {}),
+          ],
           const SizedBox(width: 8),
           _item(lang.tr('status.encoding'), () {}),
         ],
