@@ -292,6 +292,15 @@ class _EditorScreenState extends State<EditorScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           FloatingActionButton.small(
+                            heroTag: 'tablet-find',
+                            backgroundColor: VscodeTheme.bgInput,
+                            foregroundColor: VscodeTheme.fg,
+                            tooltip: 'Поиск',
+                            onPressed: _showFindSheet,
+                            child: const Icon(Icons.search, size: 18),
+                          ),
+                          const SizedBox(height: 8),
+                          FloatingActionButton.small(
                             heroTag: 'tablet-cmd',
                             backgroundColor: VscodeTheme.bgInput,
                             foregroundColor: VscodeTheme.accent,
@@ -349,30 +358,30 @@ class _EditorScreenState extends State<EditorScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('????? ? ??????', style: TextStyle(color: VscodeTheme.fg, fontSize: 14, fontWeight: FontWeight.w600)),
+              const Text('\u041f\u043e\u0438\u0441\u043a \u0438 \u0437\u0430\u043c\u0435\u043d\u0430', style: TextStyle(color: VscodeTheme.fg, fontSize: 14, fontWeight: FontWeight.w600)),
               const SizedBox(height: 12),
               TextField(
                 controller: findCtrl,
                 style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
-                decoration: const InputDecoration(hintText: '?????'),
+                decoration: const InputDecoration(hintText: '\u041d\u0430\u0439\u0442\u0438'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: replaceCtrl,
                 style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
-                decoration: const InputDecoration(hintText: '???????? ??'),
+                decoration: const InputDecoration(hintText: '\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c \u043d\u0430'),
               ),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  ElevatedButton(onPressed: () async { await _editorBridge?.findNext(findCtrl.text); }, child: const Text('?????')),
-                  ElevatedButton(onPressed: () async { await _editorBridge?.replaceNext(findCtrl.text, replaceCtrl.text); }, child: const Text('????????')),
+                  ElevatedButton(onPressed: () async { await _editorBridge?.findNext(findCtrl.text); }, child: const Text('\u041d\u0430\u0439\u0442\u0438')),
+                  ElevatedButton(onPressed: () async { await _editorBridge?.replaceNext(findCtrl.text, replaceCtrl.text); }, child: const Text('\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c')),
                   ElevatedButton(onPressed: () async {
                     final n = await _editorBridge?.replaceAll(findCtrl.text, replaceCtrl.text) ?? 0;
-                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('????????: $n')));
-                  }, child: const Text('???????? ???')),
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('\u0417\u0430\u043c\u0435\u043d\u0435\u043d\u043e: $n')));
+                  }, child: const Text('\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c \u0432\u0441\u0451')),
                 ],
               ),
             ],
@@ -437,7 +446,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   heroTag: 'phone-find',
                   backgroundColor: VscodeTheme.bgInput,
                   foregroundColor: VscodeTheme.fg,
-                  tooltip: '?????',
+                  tooltip: 'Поиск',
                   onPressed: _showFindSheet,
                   child: const Icon(Icons.search, size: 16),
                 ),
