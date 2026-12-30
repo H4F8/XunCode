@@ -143,6 +143,7 @@ class _EditorScreenState extends State<EditorScreen> {
     ctrl.evaluateJavascript(
       source: 'window.loadFile(${jsonEncode(content)}, ${jsonEncode(lang)}, ${jsonEncode(name)}, ${jsonEncode(uri ?? name)});',
     );
+    unawaited(PluginRuntime.instance.notifyActiveFile(name: name, path: uri ?? name, language: lang));
   }
 
   bool _saving = false;

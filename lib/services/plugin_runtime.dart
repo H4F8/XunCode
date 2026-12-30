@@ -137,6 +137,14 @@ class PluginRuntime {
     }
   }
 
+  Future<void> notifyActiveFile({required String name, required String path, required String language}) async {
+    for (final s in _active.values) {
+      try {
+        await s.notifyActiveFile(name: name, path: path, language: language);
+      } catch (_) {}
+    }
+  }
+
   Future<void> fireEditorChange(String content) async {
     for (final s in _active.values) {
       await s.fireHook('onEditorChange', content);

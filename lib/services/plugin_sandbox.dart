@@ -962,6 +962,15 @@ class PluginSandbox {
     );
   }
 
+  Future<void> notifyActiveFile({required String name, required String path, required String language}) async {
+    if (_nativeMode) return;
+    if (_ctrl == null) return;
+    final payload = jsonEncode({'name': name, 'path': path, 'uri': path, 'language': language});
+    try {
+      await _ctrl!.evaluateJavascript(source: 'window.__xuncode_setActiveFile && window.__xuncode_setActiveFile($payload);');
+    } catch (_) {}
+  }
+
   String _bootstrapHtml(String pluginId, String code) {
     const runtime = r'''
       (function () {
@@ -1290,6 +1299,26 @@ class PluginSandbox {
           exec: async (cmd, ...args) => acodeCommands.execute(cmd, ...args),
         };
         window.editorManager = acodeEditorManager;
+
+        window.__xuncode_setActiveFile = function(meta) {
+          meta = meta || {};
+          const name = String(meta.name || '');
+          const path = String(meta.path || meta.uri || '');
+          const language = String(meta.language || '');
+          window.__xc_activeName = name;
+          window.__xc_activePath = path;
+          window.__xc_activeLanguage = language;
+          acodeEditorManager.activeFile = {
+            name: name,
+            filename: name,
+            id: path || name,
+            location: path,
+            uri: path,
+            path: path,
+            language: language,
+            session: {},
+          };
+        };
 
         const moduleObj = { exports: {} };
         window.module = moduleObj;
