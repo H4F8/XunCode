@@ -125,6 +125,28 @@ class EditorBridge {
     );
   }
 
+  Future<bool> findNext(String query) async {
+    final r = await _ctrl.evaluateJavascript(
+      source: 'window.findNext ? !!window.findNext(${jsonEncode(query)}) : false',
+    );
+    return r == true || r?.toString() == 'true';
+  }
+
+  Future<bool> replaceNext(String query, String replacement) async {
+    final r = await _ctrl.evaluateJavascript(
+      source: 'window.replaceNext ? !!window.replaceNext(${jsonEncode(query)}, ${jsonEncode(replacement)}) : false',
+    );
+    return r == true || r?.toString() == 'true';
+  }
+
+  Future<int> replaceAll(String query, String replacement) async {
+    final r = await _ctrl.evaluateJavascript(
+      source: 'window.replaceAll ? (window.replaceAll(${jsonEncode(query)}, ${jsonEncode(replacement)}) || 0) : 0',
+    );
+    if (r is num) return r.toInt();
+    return int.tryParse(r?.toString() ?? '0') ?? 0;
+  }
+
   void dispose() {
     // Контроллер WebView освобождается внешне (EditorScreen.dispose).
   }

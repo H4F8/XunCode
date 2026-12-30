@@ -429,6 +429,45 @@ require(['vs/editor/editor.main'], function() {
     }
   };
 
+  window.findNext = function(query, options) {
+    if (!query) return false;
+    const model = window.editor.getModel();
+    if (!model) return false;
+    const pos = window.editor.getPosition() || { lineNumber: 1, column: 1 };
+    const matches = model.findMatches(query, true, !!(options && options.regex), !!(options && options.caseSensitive), options && options.wholeWord ? options.wholeWord : null, true);
+    if (!matches || !matches.length) return false;
+    const curOffset = model.getOffsetAt(pos);
+    let next = matches.find(m => m.range && model.getOffsetAt({ lineNumber: m.range.startLineNumber, column: m.range.startColumn }) > curOffset) || matches[0];
+    window.editor.setSelection(next.range);
+    window.editor.revealRangeInCenter(next.range);
+    return true;
+  };
+
+  window.replaceNext = function(query, replacement, options) {
+    if (!query) return false;
+    const model = window.editor.getModel();
+    if (!model) return false;
+    const sel = window.editor.getSelection();
+    const selected = sel ? model.getValueInRange(sel) : '';
+    const caseSensitive = !!(options && options.caseSensitive);
+    const matchesSel = caseSensitive ? selected === query : selected.toLowerCase() === String(query).toLowerCase();
+    if (matchesSel) {
+      window.editor.executeEdits('find', [{ range: sel, text: String(replacement ?? '') }]);
+    }
+    return window.findNext(query, options);
+  };
+
+  window.replaceAll = function(query, replacement, options) {
+    if (!query) return 0;
+    const model = window.editor.getModel();
+    if (!model) return 0;
+    const matches = model.findMatches(query, true, !!(options && options.regex), !!(options && options.caseSensitive), options && options.wholeWord ? options.wholeWord : null, true) || [];
+    if (!matches.length) return 0;
+    const edits = matches.map(m => ({ range: m.range, text: String(replacement ?? '') }));
+    window.editor.executeEdits('find', edits);
+    return edits.length;
+  };
+
   window.getWorkspaceSymbols = function() {
     const model = window.editor.getModel();
     return _buildDefinitionIndex(model);

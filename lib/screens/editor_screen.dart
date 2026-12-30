@@ -334,6 +334,54 @@ class _EditorScreenState extends State<EditorScreen> {
     await b.insertText(text);
   }
 
+  Future<void> _showFindSheet() async {
+    final findCtrl = TextEditingController();
+    final replaceCtrl = TextEditingController();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: VscodeTheme.bgSidebar,
+      builder: (ctx) {
+        final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, bottom + 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('????? ? ??????', style: TextStyle(color: VscodeTheme.fg, fontSize: 14, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: findCtrl,
+                style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
+                decoration: const InputDecoration(hintText: '?????'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: replaceCtrl,
+                style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
+                decoration: const InputDecoration(hintText: '???????? ??'),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ElevatedButton(onPressed: () async { await _editorBridge?.findNext(findCtrl.text); }, child: const Text('?????')),
+                  ElevatedButton(onPressed: () async { await _editorBridge?.replaceNext(findCtrl.text, replaceCtrl.text); }, child: const Text('????????')),
+                  ElevatedButton(onPressed: () async {
+                    final n = await _editorBridge?.replaceAll(findCtrl.text, replaceCtrl.text) ?? 0;
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('????????: $n')));
+                  }, child: const Text('???????? ???')),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildQuickSymbolBar() {
     const keys = ['Tab', '{', '}', '(', ')', '[', ']', ';', ':', '=', '"', "'", '<', '>', '/', '\\', '|', '&'];
     return Container(
@@ -383,6 +431,17 @@ class _EditorScreenState extends State<EditorScreen> {
           child: Stack(
             children: [
               _buildEditor(settings),
+              Positioned(
+                right: 12, bottom: 72,
+                child: FloatingActionButton.small(
+                  heroTag: 'phone-find',
+                  backgroundColor: VscodeTheme.bgInput,
+                  foregroundColor: VscodeTheme.fg,
+                  tooltip: '?????',
+                  onPressed: _showFindSheet,
+                  child: const Icon(Icons.search, size: 16),
+                ),
+              ),
               Positioned(
                 right: 12, bottom: 24,
                 child: FloatingActionButton.small(

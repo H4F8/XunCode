@@ -299,6 +299,55 @@ try {
   };
   window.getWorkspaceSymbols = function() { return []; };
 
+  function _findMatches(query, options) {
+    if (!query) return [];
+    const text = getText();
+    const caseSensitive = !!(options && options.caseSensitive);
+    const hay = caseSensitive ? text : text.toLowerCase();
+    const needle = caseSensitive ? String(query) : String(query).toLowerCase();
+    const out = [];
+    let i = 0;
+    while (i <= hay.length - needle.length) {
+      const j = hay.indexOf(needle, i);
+      if (j < 0) break;
+      out.push({ from: j, to: j + needle.length });
+      i = j + Math.max(1, needle.length);
+      if (out.length > 5000) break;
+    }
+    return out;
+  }
+
+  window.findNext = function(query, options) {
+    const matches = _findMatches(query, options);
+    if (!matches.length) return false;
+    const cur = editorView.state.selection.main.to;
+    const next = matches.find(m => m.from >= cur) || matches.find(m => m.from > editorView.state.selection.main.from) || matches[0];
+    editorView.dispatch({ selection: { anchor: next.from, head: next.to }, scrollIntoView: true });
+    return true;
+  };
+
+  window.replaceNext = function(query, replacement, options) {
+    const sel = editorView.state.selection.main;
+    const selected = editorView.state.sliceDoc(sel.from, sel.to);
+    const caseSensitive = !!(options && options.caseSensitive);
+    const q = String(query ?? '');
+    const matchesSel = q && (caseSensitive ? selected === q : selected.toLowerCase() === q.toLowerCase());
+    if (matchesSel) {
+      const rep = String(replacement ?? '');
+      editorView.dispatch({ changes: { from: sel.from, to: sel.to, insert: rep }, selection: { anchor: sel.from + rep.length } });
+    }
+    return window.findNext(query, options);
+  };
+
+  window.replaceAll = function(query, replacement, options) {
+    const matches = _findMatches(query, options);
+    if (!matches.length) return 0;
+    const rep = String(replacement ?? '');
+    const changes = matches.map(m => ({ from: m.from, to: m.to, insert: rep }));
+    editorView.dispatch({ changes });
+    return changes.length;
+  };
+
   // Minimal plugin runtime stub for compatibility with existing editor.html hooks
   window.XuncodePlugin = window.XuncodePlugin || { register() {} };
   window.VscodePlugin = window.XuncodePlugin;
