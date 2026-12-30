@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Build APK](https://github.com/H4F8/XunCode/actions/workflows/build.yml/badge.svg)](https://github.com/H4F8/XunCode/actions/workflows/build.yml)
 
-> **Open-source code editor for Android.** Built with Flutter and the Monaco Editor engine. Free to use, modify, and contribute. Licensed under [Apache-2.0](LICENSE).
+> **Open-source code editor for Android.** Built with Flutter and the CodeMirror 6 / Monaco Editor engines. Free to use, modify, and contribute. Licensed under [Apache-2.0](LICENSE).
 
 ## Overview
 

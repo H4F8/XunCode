@@ -43,4 +43,4 @@ Both XunCode (`plugin.json` with `activate/deactivate` exports or `XuncodePlugin
 
 ## Editor engines
 
-The XunCode editor supports two engines, selectable in Settings → Editor → Engine: **Monaco** (default) and **CodeMirror 6** (beta, bundled locally for offline use). If CodeMirror fails to initialize, XunCode automatically switches back to Monaco and shows a notice.
+The XunCode editor supports two engines, selectable in Settings → Editor → Engine: **CodeMirror 6** (default, bundled locally for offline use) and **Monaco** (fallback). If CodeMirror fails to initialize, XunCode automatically switches back to Monaco and shows a notice.
