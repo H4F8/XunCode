@@ -1256,15 +1256,53 @@ class PluginSandbox {
           }, acodeFsBase);
         }, acodeFsBase);
 
-        const acodeEditorManager = {
-          editor: {
-            getValue: () => editor.getText(),
-            setValue: (v) => editor.setText(String(v ?? '')),
-            insert: (v) => editor.insertText(String(v ?? '')),
-            getSelection: () => editor.getSelection(),
-            session: {},
-            commands: { addCommand() {}, removeCommand() {} },
+        const acodeSession = {
+          getValue: () => editor.getText(),
+          setValue: (v) => editor.setText(String(v ?? '')),
+          getLine: (l) => editor.getLine(l),
+          getLines: () => editor.getLines(),
+          getLength: async () => { const lines = await editor.getLines(); return Array.isArray(lines) ? lines.length : 0; },
+          setMode: (m) => editor.setLanguage(String(m || 'plaintext')),
+          getMode: () => editor.getLanguage(),
+          on() {}, off() {}, removeListener() {},
+        };
+        const acodeEditor = {
+          getValue: () => editor.getText(),
+          setValue: (v) => editor.setText(String(v ?? '')),
+          insert: (v) => editor.insertText(String(v ?? '')),
+          replace: (v) => editor.insertText(String(v ?? '')),
+          replaceSelection: (v) => editor.insertText(String(v ?? '')),
+          getSelection: () => editor.getSelection(),
+          getSelectedText: () => editor.getSelection(),
+          clearSelection: async () => {
+            const p = await editor.getCursorPosition();
+            const l = (p && (p.line || p.lineNumber || p.startLine || 1)) || 1;
+            const c = (p && (p.column || p.columnNumber || p.startColumn || 1)) || 1;
+            return editor.setSelection(l, c, l, c);
           },
+          getCursorPosition: () => editor.getCursorPosition(),
+          getCursor: () => editor.getCursorPosition(),
+          gotoLine: (line, col) => editor.setCursorPosition(Number(line) || 1, Number(col) || 1),
+          navigateTo: (line, col) => editor.setCursorPosition(Number(line) || 1, Number(col) || 1),
+          moveCursorTo: (line, col) => editor.setCursorPosition(Number(line) || 1, Number(col) || 1),
+          scrollToLine: (line, col) => editor.setCursorPosition(Number(line) || 1, Number(col) || 1),
+          focus() {}, blur() {}, setReadOnly() {}, setStyle() {}, setOption() {}, setOptions() {},
+          getSession: () => acodeSession,
+          session: acodeSession,
+          commands: {
+            addCommand: (cmd) => {
+              if (!cmd || !cmd.name) return;
+              const fn = typeof cmd.exec === 'function' ? cmd.exec : (typeof cmd.run === 'function' ? cmd.run : () => {});
+              __acodeCommands[cmd.name] = fn;
+              try { commandsApi.register(cmd.name, fn); } catch (_) {}
+            },
+            removeCommand: (name) => { delete __acodeCommands[name]; try { commandsApi.unregister(name); } catch (_) {} },
+            exec: (name, ...args) => (__acodeCommands[name] ? __acodeCommands[name](...args) : null),
+          },
+          on() {}, off() {}, onDidChange() {}, onDidChangeSelection() {},
+        };
+        const acodeEditorManager = {
+          editor: acodeEditor,
           activeFile: { name: '', filename: '', id: '', location: '', uri: '', session: {} },
           files: [],
           getFile: async () => ({ ...(acodeEditorManager.activeFile || {}), name: window.__xc_activeName || (acodeEditorManager.activeFile && acodeEditorManager.activeFile.name) || '' }),
