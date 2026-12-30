@@ -29,6 +29,7 @@ try {
   const state = await import('https://esm.sh/@codemirror/state@6.5.2?bundle');
   const commands = await import('https://esm.sh/@codemirror/commands@6.8.1?bundle');
   const language = await import('https://esm.sh/@codemirror/language@6.11.2?bundle');
+  const autocomplete = await import('https://esm.sh/@codemirror/autocomplete@6.18.6?bundle');
   const langJs = await import('https://esm.sh/@codemirror/lang-javascript@6.2.4?bundle');
   const langJson = await import('https://esm.sh/@codemirror/lang-json@6.0.2?bundle');
   const langHtml = await import('https://esm.sh/@codemirror/lang-html@6.4.9?bundle');
@@ -48,6 +49,7 @@ try {
   const { EditorState, Compartment } = state;
   const { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo } = commands;
   const { syntaxHighlighting, defaultHighlightStyle, indentUnit, bracketMatching } = language;
+  const { autocompletion } = autocomplete;
 
   const langComp = new Compartment();
   const themeComp = new Compartment();
@@ -153,6 +155,40 @@ try {
     }
   }]);
 
+  async function xuncodeCompletionSource(context) {
+    if (!window.__xc_completion || window.__xc_completion.enabled === false) return null;
+    const word = context.matchBefore(/[A-Za-z_.$][\w$\.]*/);
+    if (!word && !context.explicit) return null;
+    const from = word ? word.from : context.pos;
+    const prefix = word ? word.text : '';
+    if (!context.explicit && prefix.length < 2) return null;
+    try {
+      if (!window.flutter_inappwebview || !window.flutter_inappwebview.callHandler) return null;
+      const res = await window.flutter_inappwebview.callHandler('getCompletions', {
+        language: currentLanguage || 'plaintext',
+        prefix: prefix,
+        path: window.__xc_currentPath || currentFilename || '',
+        maxItems: window.__xc_completion.maxItems || 50
+      });
+      const items = Array.isArray(res) ? res : [];
+      return {
+        from,
+        options: items.map((it) => {
+          if (typeof it === 'string') return { label: it, type: 'text' };
+          return {
+            label: String(it.label || it.text || it.name || ''),
+            type: String(it.kind || 'text'),
+            detail: it.detail ? String(it.detail) : undefined,
+            info: it.documentation ? String(it.documentation) : undefined,
+            apply: it.insertText ? String(it.insertText) : undefined,
+          };
+        }).filter(x => x.label)
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
   const editorView = new EditorView({
     state: EditorState.create({
       doc: '',
@@ -165,6 +201,7 @@ try {
         bracketMatching(),
         highlightActiveLine(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        autocompletion({ override: [xuncodeCompletionSource], activateOnTyping: true }),
         keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
         saveKeymap,
         updateListener,
