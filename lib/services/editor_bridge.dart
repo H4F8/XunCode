@@ -125,23 +125,26 @@ class EditorBridge {
     );
   }
 
-  Future<bool> findNext(String query) async {
+  Future<bool> findNext(String query, {bool caseSensitive = false, bool regex = false, bool wholeWord = false}) async {
+    final opts = jsonEncode({'caseSensitive': caseSensitive, 'regex': regex, 'wholeWord': wholeWord});
     final r = await _ctrl.evaluateJavascript(
-      source: 'window.findNext ? !!window.findNext(${jsonEncode(query)}) : false',
+      source: 'window.findNext ? !!window.findNext(${jsonEncode(query)}, $opts) : false',
     );
     return r == true || r?.toString() == 'true';
   }
 
-  Future<bool> replaceNext(String query, String replacement) async {
+  Future<bool> replaceNext(String query, String replacement, {bool caseSensitive = false, bool regex = false, bool wholeWord = false}) async {
+    final opts = jsonEncode({'caseSensitive': caseSensitive, 'regex': regex, 'wholeWord': wholeWord});
     final r = await _ctrl.evaluateJavascript(
-      source: 'window.replaceNext ? !!window.replaceNext(${jsonEncode(query)}, ${jsonEncode(replacement)}) : false',
+      source: 'window.replaceNext ? !!window.replaceNext(${jsonEncode(query)}, ${jsonEncode(replacement)}, $opts) : false',
     );
     return r == true || r?.toString() == 'true';
   }
 
-  Future<int> replaceAll(String query, String replacement) async {
+  Future<int> replaceAll(String query, String replacement, {bool caseSensitive = false, bool regex = false, bool wholeWord = false}) async {
+    final opts = jsonEncode({'caseSensitive': caseSensitive, 'regex': regex, 'wholeWord': wholeWord});
     final r = await _ctrl.evaluateJavascript(
-      source: 'window.replaceAll ? (window.replaceAll(${jsonEncode(query)}, ${jsonEncode(replacement)}) || 0) : 0',
+      source: 'window.replaceAll ? (window.replaceAll(${jsonEncode(query)}, ${jsonEncode(replacement)}, $opts) || 0) : 0',
     );
     if (r is num) return r.toInt();
     return int.tryParse(r?.toString() ?? '0') ?? 0;

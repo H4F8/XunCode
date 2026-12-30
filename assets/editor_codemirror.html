@@ -348,6 +348,7 @@ try {
     if (!query) return [];
     const text = getText();
     const caseSensitive = !!(options && options.caseSensitive);
+    const wholeWord = !!(options && options.wholeWord);
     const hay = caseSensitive ? text : text.toLowerCase();
     const needle = caseSensitive ? String(query) : String(query).toLowerCase();
     const out = [];
@@ -355,7 +356,15 @@ try {
     while (i <= hay.length - needle.length) {
       const j = hay.indexOf(needle, i);
       if (j < 0) break;
-      out.push({ from: j, to: j + needle.length });
+      const from = j;
+      const to = j + needle.length;
+      let ok = true;
+      if (wholeWord) {
+        const before = from > 0 ? text[from - 1] : '';
+        const after = to < text.length ? text[to] : '';
+        if ((before && /[A-Za-z0-9_$]/.test(before)) || (after && /[A-Za-z0-9_$]/.test(after))) ok = false;
+      }
+      if (ok) out.push({ from, to });
       i = j + Math.max(1, needle.length);
       if (out.length > 5000) break;
     }

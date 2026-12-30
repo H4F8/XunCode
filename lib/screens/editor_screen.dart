@@ -348,99 +348,94 @@ class _EditorScreenState extends State<EditorScreen> {
     final findCtrl = TextEditingController();
     final replaceCtrl = TextEditingController();
     final lineCtrl = TextEditingController();
+    bool caseSensitive = false;
+    bool wholeWord = false;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: VscodeTheme.bgSidebar,
       builder: (ctx) {
-        final bottom = MediaQuery.of(ctx).viewInsets.bottom;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, bottom + 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('\u041f\u043e\u0438\u0441\u043a \u0438 \u0437\u0430\u043c\u0435\u043d\u0430', style: TextStyle(color: VscodeTheme.fg, fontSize: 14, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: findCtrl,
-                style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
-                decoration: const InputDecoration(hintText: '\u041d\u0430\u0439\u0442\u0438'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: replaceCtrl,
-                style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
-                decoration: const InputDecoration(hintText: '\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c \u043d\u0430'),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ElevatedButton(onPressed: () async { await _editorBridge?.findNext(findCtrl.text); }, child: const Text('\u041d\u0430\u0439\u0442\u0438')),
-                  ElevatedButton(onPressed: () async { await _editorBridge?.replaceNext(findCtrl.text, replaceCtrl.text); }, child: const Text('\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c')),
-                  ElevatedButton(onPressed: () async {
-                    final n = await _editorBridge?.replaceAll(findCtrl.text, replaceCtrl.text) ?? 0;
-                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('\u0417\u0430\u043c\u0435\u043d\u0435\u043d\u043e: $n')));
-                  }, child: const Text('\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c \u0432\u0441\u0451')),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: lineCtrl,
-                      keyboardType: TextInputType.number,
-                      style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
-                      decoration: const InputDecoration(hintText: '\u0421\u0442\u0440\u043e\u043a\u0430'),
+        return StatefulBuilder(builder: (ctx, setModalState) {
+          final bottom = MediaQuery.of(ctx).viewInsets.bottom;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, bottom + 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('\u041f\u043e\u0438\u0441\u043a \u0438 \u0437\u0430\u043c\u0435\u043d\u0430', style: TextStyle(color: VscodeTheme.fg, fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: findCtrl,
+                  style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
+                  decoration: const InputDecoration(hintText: '\u041d\u0430\u0439\u0442\u0438'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: replaceCtrl,
+                  style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
+                  decoration: const InputDecoration(hintText: '\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c \u043d\u0430'),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FilterChip(
+                      label: const Text('Aa', style: TextStyle(fontSize: 12)),
+                      selected: caseSensitive,
+                      onSelected: (v) => setModalState(() => caseSensitive = v),
+                      visualDensity: VisualDensity.compact,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () async {
-                      final line = int.tryParse(lineCtrl.text.trim());
-                      if (line != null) await _editorBridge?.goToLine(line);
-                    },
-                    child: const Text('\u041f\u0435\u0440\u0435\u0439\u0442\u0438'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
+                    FilterChip(
+                      label: const Text('[]', style: TextStyle(fontSize: 12)),
+                      selected: wholeWord,
+                      onSelected: (v) => setModalState(() => wholeWord = v),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    const Text('\u0423\u0447\u0438\u0442\u044b\u0432\u0430\u0442\u044c \u0440\u0435\u0433\u0438\u0441\u0442\u0440 / \u0441\u043b\u043e\u0432\u043e \u0446\u0435\u043b\u0438\u043a\u043e\u043c', style: TextStyle(color: VscodeTheme.fgMuted, fontSize: 12)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ElevatedButton(onPressed: () async { await _editorBridge?.findNext(findCtrl.text, caseSensitive: caseSensitive, wholeWord: wholeWord); }, child: const Text('\u041d\u0430\u0439\u0442\u0438')),
+                    ElevatedButton(onPressed: () async { await _editorBridge?.replaceNext(findCtrl.text, replaceCtrl.text, caseSensitive: caseSensitive, wholeWord: wholeWord); }, child: const Text('\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c')),
+                    ElevatedButton(onPressed: () async {
+                      final n = await _editorBridge?.replaceAll(findCtrl.text, replaceCtrl.text, caseSensitive: caseSensitive, wholeWord: wholeWord) ?? 0;
+                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('\u0417\u0430\u043c\u0435\u043d\u0435\u043d\u043e: $n')));
+                    }, child: const Text('\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c \u0432\u0441\u0451')),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: lineCtrl,
+                        keyboardType: TextInputType.number,
+                        style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
+                        decoration: const InputDecoration(hintText: '\u0421\u0442\u0440\u043e\u043a\u0430'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: () async {
+                        final line = int.tryParse(lineCtrl.text.trim());
+                        if (line != null) await _editorBridge?.goToLine(line);
+                      },
+                      child: const Text('\u041f\u0435\u0440\u0435\u0439\u0442\u0438'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        });
       },
-    );
-  }
-
-  Widget _buildQuickActionBar() {
-    Widget btn(IconData icon, String tip, VoidCallback onTap) {
-      return IconButton(
-        icon: Icon(icon, size: 18, color: VscodeTheme.fgMuted),
-        tooltip: tip,
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 34),
-        onPressed: onTap,
-      );
-    }
-    return Container(
-      height: 36,
-      decoration: const BoxDecoration(
-        color: VscodeTheme.bgSidebar,
-        border: Border(top: BorderSide(color: VscodeTheme.border)),
-      ),
-      child: Row(
-        children: [
-          btn(Icons.undo, '????????', () => _editorBridge?.undo()),
-          btn(Icons.redo, '?????????', () => _editorBridge?.redo()),
-          btn(Icons.search, '?????', _showFindSheet),
-          btn(Icons.save_outlined, '?????????', _saveActive),
-          const Spacer(),
-          btn(Icons.bolt_outlined, '??????? ????????', () => showPluginCommandPalette(context)),
-        ],
-      ),
     );
   }
 
