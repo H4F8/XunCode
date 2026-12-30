@@ -20,30 +20,30 @@
 const errBox = document.getElementById('err');
 function showErr(e) {
   errBox.style.display = 'block';
-  errBox.textContent = 'CodeMirror 6 (beta) \u043d\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043b\u0441\u044f.\n\u041d\u0443\u0436\u0435\u043d \u0438\u043d\u0442\u0435\u0440\u043d\u0435\u0442 \u0434\u043b\u044f \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u0434\u0432\u0438\u0436\u043a\u0430 (CDN).\n\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u0434\u0432\u0438\u0436\u043e\u043a \u043d\u0430 Monaco \u0432 \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u0445 \u2192 \u0420\u0435\u0434\u0430\u043a\u0442\u043e\u0440.\n\n\n' + (e && (e.stack || e.message || String(e)));
+  errBox.textContent = 'CodeMirror 6 (beta) \u043d\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043b\u0441\u044f.\n\u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0434\u0432\u0438\u0436\u043e\u043a \u043d\u0430 Monaco \u0432 \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u0445 \u2192 \u0420\u0435\u0434\u0430\u043a\u0442\u043e\u0440.\n\n\n' + (e && (e.stack || e.message || String(e)));
   console.error(e);
 }
 try {
-  const cm = await import('https://esm.sh/codemirror@6.0.1?bundle');
-  const view = await import('https://esm.sh/@codemirror/view@6.38.1?bundle');
-  const state = await import('https://esm.sh/@codemirror/state@6.5.2?bundle');
-  const commands = await import('https://esm.sh/@codemirror/commands@6.8.1?bundle');
-  const language = await import('https://esm.sh/@codemirror/language@6.11.2?bundle');
-  const autocomplete = await import('https://esm.sh/@codemirror/autocomplete@6.18.6?bundle');
-  const langJs = await import('https://esm.sh/@codemirror/lang-javascript@6.2.4?bundle');
-  const langJson = await import('https://esm.sh/@codemirror/lang-json@6.0.2?bundle');
-  const langHtml = await import('https://esm.sh/@codemirror/lang-html@6.4.9?bundle');
-  const langCss = await import('https://esm.sh/@codemirror/lang-css@6.3.1?bundle');
-  const langPython = await import('https://esm.sh/@codemirror/lang-python@6.2.1?bundle');
-  const langXml = await import('https://esm.sh/@codemirror/lang-xml@6.1.0?bundle');
-  const langMarkdown = await import('https://esm.sh/@codemirror/lang-markdown@6.3.4?bundle');
-  const langYaml = await import('https://esm.sh/@codemirror/lang-yaml@6.1.2?bundle');
-  const langJava = await import('https://esm.sh/@codemirror/lang-java@6.0.2?bundle');
-  const langCpp = await import('https://esm.sh/@codemirror/lang-cpp@6.0.3?bundle');
-  const langPhp = await import('https://esm.sh/@codemirror/lang-php@6.0.2?bundle');
-  const langRust = await import('https://esm.sh/@codemirror/lang-rust@6.0.2?bundle');
-  const langSql = await import('https://esm.sh/@codemirror/lang-sql@6.9.0?bundle');
-  const oneDark = await import('https://esm.sh/@codemirror/theme-one-dark@6.1.3?bundle');
+  const cm = await import('./cm6/codemirror.js');
+  const view = await import('./cm6/view.js');
+  const state = await import('./cm6/state.js');
+  const commands = await import('./cm6/commands.js');
+  const language = await import('./cm6/language.js');
+  const autocomplete = await import('./cm6/autocomplete.js');
+  const langJs = await import('./cm6/lang-javascript.js');
+  const langJson = await import('./cm6/lang-json.js');
+  const langHtml = await import('./cm6/lang-html.js');
+  const langCss = await import('./cm6/lang-css.js');
+  const langPython = await import('./cm6/lang-python.js');
+  const langXml = await import('./cm6/lang-xml.js');
+  const langMarkdown = await import('./cm6/lang-markdown.js');
+  const langYaml = await import('./cm6/lang-yaml.js');
+  const langJava = await import('./cm6/lang-java.js');
+  const langCpp = await import('./cm6/lang-cpp.js');
+  const langPhp = await import('./cm6/lang-php.js');
+  const langRust = await import('./cm6/lang-rust.js');
+  const langSql = await import('./cm6/lang-sql.js');
+  const oneDark = await import('./cm6/theme-one-dark.js');
 
   const { EditorView, keymap, lineNumbers, highlightActiveLineGutter, highlightActiveLine, drawSelection, foldGutter } = view;
   const { EditorState, Compartment } = state;
