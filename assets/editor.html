@@ -424,6 +424,9 @@ require(['vs/editor/editor.main'], function() {
       window.editor.getAction('editor.action.formatDocument')?.run();
       return;
     }
+    if (cmd === 'undo') { window.editor.trigger('keyboard', 'undo', null); return; }
+    if (cmd === 'redo') { window.editor.trigger('keyboard', 'redo', null); return; }
+    if (cmd === 'find' || cmd === 'startFind') { window.editor.getAction('actions.find')?.run(); return; }
     if (cmd === 'showQuickHelp') {
       _toast(selection || 'No selection', false);
     }

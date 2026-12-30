@@ -147,6 +147,14 @@ class EditorBridge {
     return int.tryParse(r?.toString() ?? '0') ?? 0;
   }
 
+  Future<void> undo() async {
+    await _ctrl.evaluateJavascript(source: "window.runCommand ? window.runCommand('undo') : (window.editor && window.editor.trigger('keyboard','undo',null))");
+  }
+
+  Future<void> redo() async {
+    await _ctrl.evaluateJavascript(source: "window.runCommand ? window.runCommand('redo') : (window.editor && window.editor.trigger('keyboard','redo',null))");
+  }
+
   void dispose() {
     // Контроллер WebView освобождается внешне (EditorScreen.dispose).
   }

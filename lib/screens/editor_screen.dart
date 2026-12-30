@@ -391,6 +391,36 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Widget _buildQuickActionBar() {
+    Widget btn(IconData icon, String tip, VoidCallback onTap) {
+      return IconButton(
+        icon: Icon(icon, size: 18, color: VscodeTheme.fgMuted),
+        tooltip: tip,
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        constraints: const BoxConstraints(minWidth: 36, minHeight: 34),
+        onPressed: onTap,
+      );
+    }
+    return Container(
+      height: 36,
+      decoration: const BoxDecoration(
+        color: VscodeTheme.bgSidebar,
+        border: Border(top: BorderSide(color: VscodeTheme.border)),
+      ),
+      child: Row(
+        children: [
+          btn(Icons.undo, '????????', () => _editorBridge?.undo()),
+          btn(Icons.redo, '?????????', () => _editorBridge?.redo()),
+          btn(Icons.search, '?????', _showFindSheet),
+          btn(Icons.save_outlined, '?????????', _saveActive),
+          const Spacer(),
+          btn(Icons.bolt_outlined, '??????? ????????', () => showPluginCommandPalette(context)),
+        ],
+      ),
+    );
+  }
+
   Widget _buildQuickSymbolBar() {
     const keys = ['Tab', '{', '}', '(', ')', '[', ']', ';', ':', '=', '"', "'", '<', '>', '/', '\\', '|', '&'];
     return Container(
@@ -487,6 +517,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ],
           ),
         ),
+        _buildQuickActionBar(),
         _buildQuickSymbolBar(),
         VscodeStatusBar(
           fileName: filesModel.active?.name ?? '',

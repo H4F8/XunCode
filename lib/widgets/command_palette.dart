@@ -9,7 +9,7 @@ Future<void> showPluginCommandPalette(BuildContext context) async {
   final entries = PluginRuntime.instance.allCommandIds();
   if (entries.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('No plugin commands registered'),
+      content: Text('Нет команд плагинов'),
       backgroundColor: VscodeTheme.fgMuted,
     ));
     return;
@@ -63,7 +63,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
               autofocus: true,
               style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
               decoration: const InputDecoration(
-                hintText: '> Type a command…',
+                hintText: '> Введите команду…',
                 hintStyle: TextStyle(color: VscodeTheme.fgMuted, fontSize: 12),
                 prefixIcon: Icon(Icons.bolt_outlined, size: 16, color: VscodeTheme.fgMuted),
               ),
@@ -74,7 +74,7 @@ class _CommandPaletteState extends State<_CommandPalette> {
               child: filtered.isEmpty
                   ? const Padding(
                       padding: EdgeInsets.all(20),
-                      child: Text('No matches', style: TextStyle(color: VscodeTheme.fgMuted, fontSize: 12)),
+                      child: Text('Ничего не найдено', style: TextStyle(color: VscodeTheme.fgMuted, fontSize: 12)),
                     )
                   : ListView.builder(
                       shrinkWrap: true,
