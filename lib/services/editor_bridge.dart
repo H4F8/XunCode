@@ -83,6 +83,7 @@ class EditorBridge {
   Future<void> setLanguage(String langId) async {
     await _ctrl.evaluateJavascript(source: '''
       (function () {
+        if (window.setEditorLanguage) { window.setEditorLanguage(${jsonEncode(langId)}); return; }
         if (!window.monaco || !window.editor) return;
         window.monaco.editor.setModelLanguage(window.editor.getModel(), ${jsonEncode(langId)});
       })()

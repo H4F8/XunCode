@@ -11,6 +11,7 @@ class SettingsModel extends ChangeNotifier {
   double get fontSize => _svc.fontSize;
   String get fontFamily => _svc.fontFamily;
   String get editorTheme => _svc.editorTheme;
+  String get editorEngine => _svc.editorEngine;
   int get tabSize => _svc.tabSize;
   bool get wordWrap => _svc.wordWrap;
   String get autoSave => _svc.autoSave;

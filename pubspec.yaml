@@ -47,6 +47,7 @@ flutter:
     - assets/rootfs/rootfs.tar.gz
     - assets/rootfs/manifest.json
     - assets/editor.html
+    - assets/editor_codemirror.html
     - assets/terminal/terminal.html
     - assets/terminal/xterm.min.js
     - assets/terminal/xterm.min.css

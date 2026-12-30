@@ -141,7 +141,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _pendingEditorName = null;
     _loadedUri = uri;
     ctrl.evaluateJavascript(
-      source: 'window.loadFile(${jsonEncode(content)}, ${jsonEncode(lang)}, ${jsonEncode(name)});',
+      source: 'window.loadFile(${jsonEncode(content)}, ${jsonEncode(lang)}, ${jsonEncode(name)}, ${jsonEncode(uri ?? name)});',
     );
   }
 
@@ -476,9 +476,12 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Widget _buildEditor(SettingsModel settings) {
+    final initialFile = settings.editorEngine == 'codemirror'
+        ? 'assets/editor_codemirror.html'
+        : 'assets/editor.html';
     return RepaintBoundary(
       child: InAppWebView(
-        initialFile: 'assets/editor.html',
+        initialFile: initialFile,
         initialSettings: InAppWebViewSettings(
           javaScriptEnabled: true,
           allowFileAccessFromFileURLs: true,

@@ -42,6 +42,15 @@ String _editorThemeLabel(String id) => _editorThemes.entries
     .firstWhere((e) => e.value == id, orElse: () => _editorThemes.entries.first)
     .key;
 
+const _editorEngines = <String, String>{
+  'Monaco (стабильный)': 'monaco',
+  'CodeMirror 6 (beta)': 'codemirror',
+};
+
+String _editorEngineLabel(String id) => _editorEngines.entries
+    .firstWhere((e) => e.value == id, orElse: () => _editorEngines.entries.first)
+    .key;
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -208,6 +217,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             (v) => s.set('fontFamily', v!)),
 
           _section(lang.tr('settings.section.editor')),
+          _dropdown(context, 'Движок редактора',
+            _editorEngineLabel(s.editorEngine),
+            _editorEngines.keys.toList(),
+            (v) => s.set('editor.engine', _editorEngines[v] ?? 'monaco')),
           _dropdown(context, lang.tr('settings.editor_theme'),
             _editorThemeLabel(s.editorTheme),
             _editorThemes.keys.toList(),

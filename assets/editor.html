@@ -398,12 +398,12 @@ require(['vs/editor/editor.main'], function() {
 
   // ── Public API called from Flutter ──────────────────────────────────────
 
-  window.loadFile = function(content, language, filename) {
+  window.loadFile = function(content, language, filename, path) {
     const model = monaco.editor.createModel(content, language);
     model.uri = monaco.Uri.parse('file:///' + (filename || 'untitled'));
     _setCurrentModelMeta(language, filename);
     window.editor.setModel(model);
-    window.__xc_currentPath = filename || '';
+    window.__xc_currentPath = path || filename || '';
     _refreshDefinitionCache();
   };
 

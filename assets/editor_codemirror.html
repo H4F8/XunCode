@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>XunCode Editor (CM6)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #1e1e1e; overflow: hidden; }
+  #editor { width: 100%; height: 100%; }
+  .cm-editor { height: 100%; }
+  .cm-scroller { overflow: auto; font-family: 'JetBrains Mono', 'Fira Code', monospace; }
+  #err { display:none; color:#f48771; font: 12px/1.5 sans-serif; padding:12px; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<div id="editor"></div>
+<div id="err"></div>
+<script type="module">
+const errBox = document.getElementById('err');
+function showErr(e) {
+  errBox.style.display = 'block';
+  errBox.textContent = 'CodeMirror 6 failed to load.\n' + (e && (e.stack || e.message || String(e)));
+  console.error(e);
+}
+try {
+  const cm = await import('https://esm.sh/codemirror@6.0.1?bundle');
+  const view = await import('https://esm.sh/@codemirror/view@6.38.1?bundle');
+  const state = await import('https://esm.sh/@codemirror/state@6.5.2?bundle');
+  const commands = await import('https://esm.sh/@codemirror/commands@6.8.1?bundle');
+  const language = await import('https://esm.sh/@codemirror/language@6.11.2?bundle');
+  const langJs = await import('https://esm.sh/@codemirror/lang-javascript@6.2.4?bundle');
+  const langJson = await import('https://esm.sh/@codemirror/lang-json@6.0.2?bundle');
+  const langHtml = await import('https://esm.sh/@codemirror/lang-html@6.4.9?bundle');
+  const langCss = await import('https://esm.sh/@codemirror/lang-css@6.3.1?bundle');
+  const langPython = await import('https://esm.sh/@codemirror/lang-python@6.2.1?bundle');
+  const langXml = await import('https://esm.sh/@codemirror/lang-xml@6.1.0?bundle');
+  const langMarkdown = await import('https://esm.sh/@codemirror/lang-markdown@6.3.4?bundle');
+  const langYaml = await import('https://esm.sh/@codemirror/lang-yaml@6.1.2?bundle');
+  const oneDark = await import('https://esm.sh/@codemirror/theme-one-dark@6.1.3?bundle');
+
+  const { EditorView, keymap, lineNumbers, highlightActiveLineGutter, highlightActiveLine, drawSelection, foldGutter } = view;
+  const { EditorState, Compartment } = state;
+  const { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo } = commands;
+  const { syntaxHighlighting, defaultHighlightStyle, indentUnit, bracketMatching } = language;
+
+  const langComp = new Compartment();
+  const themeComp = new Compartment();
+  const wrapComp = new Compartment();
+  const tabComp = new Compartment();
+  const fontComp = new Compartment();
+
+  let currentFilename = 'untitled';
+  let currentLanguage = 'plaintext';
+  window.__xc_currentPath = '';
+  window.__xc_completion = { enabled: true, delayMs: 150, maxItems: 50 };
+  let fontSize = 14;
+  let fontFamily = 'JetBrains Mono';
+
+  function post(name, ...args) {
+    try {
+      if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
+        window.flutter_inappwebview.callHandler(name, ...args);
+      }
+    } catch (_) {}
+  }
+
+  function langExt(id) {
+    const x = (id || '').toLowerCase();
+    if (x === 'javascript' || x === 'js' || x === 'jsx') return langJs.javascript({ jsx: true });
+    if (x === 'typescript' || x === 'ts' || x === 'tsx') return langJs.javascript({ typescript: true, jsx: true });
+    if (x === 'json') return langJson.json();
+    if (x === 'html') return langHtml.html();
+    if (x === 'css' || x === 'scss') return langCss.css();
+    if (x === 'python' || x === 'py') return langPython.python();
+    if (x === 'xml' || x === 'svg') return langXml.xml();
+    if (x === 'markdown' || x === 'md') return langMarkdown.markdown();
+    if (x === 'yaml' || x === 'yml') return langYaml.yaml();
+    return [];
+  }
+
+  function themeExt(name) {
+    const n = (name || '').toLowerCase();
+    if (n.includes('light') || n === 'vs') {
+      return [EditorView.theme({
+        '&': { backgroundColor: '#ffffff', color: '#1e1e1e' },
+        '.cm-gutters': { background: '#f5f5f5', color: '#6e7681', border: 'none' }
+      }, { dark: false })];
+    }
+    return [oneDark.oneDark];
+  }
+
+  function makeFontTheme(size, family) {
+    const fam = family ? `'${family}', monospace` : "'JetBrains Mono','Fira Code',monospace";
+    return EditorView.theme({
+      '&': { fontSize: (size || 14) + 'px' },
+      '.cm-content': { fontFamily: fam },
+      '.cm-gutters': { fontFamily: fam }
+    });
+  }
+
+  function getText() { return editorView.state.doc.toString(); }
+  function setText(text) {
+    const t = String(text ?? '');
+    editorView.dispatch({ changes: { from: 0, to: editorView.state.doc.length, insert: t } });
+  }
+  function offsetToPos(offset) {
+    const clamped = Math.max(0, Math.min(offset, editorView.state.doc.length));
+    const line = editorView.state.doc.lineAt(clamped);
+    return { lineNumber: line.number, column: (clamped - line.from) + 1 };
+  }
+  function posToOffset(lineNumber, column) {
+    const ln = Math.max(1, Math.min(lineNumber || 1, editorView.state.doc.lines));
+    const line = editorView.state.doc.line(ln);
+    return Math.min(line.to, line.from + Math.max(0, (column || 1) - 1));
+  }
+
+  const updateListener = EditorView.updateListener.of((u) => {
+    if (u.docChanged) post('onContentChange', u.state.doc.toString());
+    if (u.selectionSet) {
+      const pos = u.state.selection.main.head;
+      const p = offsetToPos(pos);
+      post('onCursorChange', p.lineNumber, p.column);
+      const sel = u.state.sliceDoc(u.state.selection.main.from, u.state.selection.main.to);
+      post('onSelectionChange', sel);
+    }
+  });
+
+  const saveKeymap = keymap.of([{
+    key: 'Mod-s',
+    run() {
+      post('saveFile', window.__xc_currentPath || currentFilename || '', getText());
+      return true;
+    }
+  }]);
+
+  const editorView = new EditorView({
+    state: EditorState.create({
+      doc: '',
+      extensions: [
+        lineNumbers(),
+        highlightActiveLineGutter(),
+        foldGutter(),
+        drawSelection(),
+        history(),
+        bracketMatching(),
+        highlightActiveLine(),
+        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
+        saveKeymap,
+        updateListener,
+        langComp.of([]),
+        themeComp.of(themeExt('xuncode-dark')),
+        wrapComp.of(EditorView.lineWrapping),
+        tabComp.of(indentUnit.of('  ')),
+        fontComp.of(makeFontTheme(fontSize, fontFamily)),
+        EditorView.theme({
+          '&': { height: '100%', backgroundColor: '#1e1e1e' },
+          '.cm-scroller': { overflow: 'auto' },
+          '.cm-content': { padding: '12px 0' },
+          '.cm-gutters': { background: '#1e1e1e', color: '#6e7681', border: 'none' }
+        })
+      ]
+    }),
+    parent: document.getElementById('editor')
+  });
+
+  const compatModel = {
+    getValue() { return getText(); },
+    getValueInRange(range) {
+      const from = posToOffset(range.startLineNumber, range.startColumn);
+      const to = posToOffset(range.endLineNumber, range.endColumn);
+      return editorView.state.sliceDoc(from, to);
+    },
+    getLineContent(line) {
+      const ln = Math.max(1, Math.min(line || 1, editorView.state.doc.lines));
+      return editorView.state.doc.line(ln).text;
+    },
+    getLinesContent() { return getText().split('\n'); },
+    getLanguageId() { return currentLanguage || 'plaintext'; },
+    getWordAtPosition(pos) {
+      const offset = posToOffset(pos.lineNumber, pos.column);
+      const line = editorView.state.doc.lineAt(offset);
+      const rel = offset - line.from;
+      const text = line.text;
+      let start = rel, end = rel;
+      while (start > 0 && /[A-Za-z0-9_$]/.test(text[start - 1])) start--;
+      while (end < text.length && /[A-Za-z0-9_$]/.test(text[end])) end++;
+      if (end <= start) return null;
+      return { word: text.slice(start, end), startColumn: start + 1, endColumn: end + 1 };
+    }
+  };
+
+  window.editor = {
+    getValue: getText,
+    setValue: setText,
+    getModel() { return compatModel; },
+    getSelection() {
+      const s = editorView.state.selection.main;
+      return {
+        startLineNumber: offsetToPos(s.from).lineNumber,
+        startColumn: offsetToPos(s.from).column,
+        endLineNumber: offsetToPos(s.to).lineNumber,
+        endColumn: offsetToPos(s.to).column,
+        isEmpty() { return s.empty; }
+      };
+    },
+    setSelection(range) {
+      const from = posToOffset(range.startLineNumber, range.startColumn);
+      const to = posToOffset(range.endLineNumber, range.endColumn);
+      editorView.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+    },
+    getPosition() { return offsetToPos(editorView.state.selection.main.head); },
+    setPosition(pos) {
+      const o = posToOffset(pos.lineNumber, pos.column);
+      editorView.dispatch({ selection: { anchor: o }, scrollIntoView: true });
+    },
+    trigger(_src, cmd, payload) {
+      if (cmd === 'type' && payload && typeof payload.text === 'string') {
+        const s = editorView.state.selection.main;
+        editorView.dispatch({ changes: { from: s.from, to: s.to, insert: payload.text }, selection: { anchor: s.from + payload.text.length } });
+        return;
+      }
+      if (cmd === 'undo') { undo(editorView); return; }
+      if (cmd === 'redo') { redo(editorView); return; }
+    },
+    executeEdits(_src, edits) {
+      if (!Array.isArray(edits)) return;
+      const changes = edits.map(e => {
+        const r = e.range || {};
+        return {
+          from: posToOffset(r.startLineNumber || 1, r.startColumn || 1),
+          to: posToOffset(r.endLineNumber || 1, r.endColumn || 1),
+          insert: String(e.text ?? '')
+        };
+      });
+      editorView.dispatch({ changes });
+    },
+    getAction() { return { run() {} }; },
+    focus() { editorView.focus(); },
+    updateOptions() {},
+    onDidChangeCursorPosition() {}
+  };
+
+  window.loadFile = function(content, language, filename, path) {
+    currentLanguage = language || 'plaintext';
+    currentFilename = filename || 'untitled';
+    window.__xc_currentPath = path || filename || '';
+    setText(content ?? '');
+    editorView.dispatch({ effects: langComp.reconfigure(langExt(currentLanguage)) });
+    editorView.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
+    editorView.focus();
+  };
+
+  window.setEditorLanguage = function(lang) {
+    currentLanguage = lang || 'plaintext';
+    editorView.dispatch({ effects: langComp.reconfigure(langExt(currentLanguage)) });
+  };
+
+  window.applySettings = function(s) {
+    if (!s) return;
+    if (s.theme) editorView.dispatch({ effects: themeComp.reconfigure(themeExt(s.theme)) });
+    if (s.wordWrap) editorView.dispatch({ effects: wrapComp.reconfigure(s.wordWrap === 'off' ? [] : EditorView.lineWrapping) });
+    if (s.tabSize) editorView.dispatch({ effects: tabComp.reconfigure(indentUnit.of(' '.repeat(Math.max(1, Number(s.tabSize) || 2)))) });
+    fontSize = Number(s.fontSize || fontSize || 14);
+    fontFamily = s.fontFamily || fontFamily || 'JetBrains Mono';
+    editorView.dispatch({ effects: fontComp.reconfigure(makeFontTheme(fontSize, fontFamily)) });
+  };
+
+  window.applyCompletionSettings = function(s) {
+    if (!s) return;
+    if (typeof s.enabled === 'boolean') window.__xc_completion.enabled = s.enabled;
+    if (typeof s.delayMs === 'number') window.__xc_completion.delayMs = s.delayMs;
+    if (typeof s.maxItems === 'number') window.__xc_completion.maxItems = s.maxItems;
+  };
+
+  window.runCommand = function(cmd) {
+    if (cmd === 'undo') { undo(editorView); return; }
+    if (cmd === 'redo') { redo(editorView); return; }
+  };
+  window.getWorkspaceSymbols = function() { return []; };
+
+  // Minimal plugin runtime stub for compatibility with existing editor.html hooks
+  window.XuncodePlugin = window.XuncodePlugin || { register() {} };
+  window.VscodePlugin = window.XuncodePlugin;
+
+  post('onEditorReady', { engine: 'codemirror6' });
+  console.log('[XunCode] CodeMirror 6 editor ready');
+} catch (e) {
+  showErr(e);
+}
+</script>
+</body>
+</html>
