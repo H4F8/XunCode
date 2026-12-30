@@ -1459,10 +1459,10 @@ class PluginSandbox {
                 };
               })(),
               editorThemes: {
-                get list() { return map ? map('themes').list : {}; },
-                add(name, theme) { const m = map('themes'); if (m && m.add) m.add(name, theme); },
-                get(name) { const m = map('themes'); return m && m.get ? m.get(name) : null; },
-                remove(name) { const m = map('themes'); if (m && m.remove) m.remove(name); },
+                get list() { return map ? map.themes.list : {}; },
+                add(name, theme) { const m = map.themes; if (m && m.add) m.add(name, theme); },
+                get(name) { const m = map.themes; return m && m.get ? m.get(name) : null; },
+                remove(name) { const m = map.themes; if (m && m.remove) m.remove(name); },
               },
               editorLanguages: { add() {}, remove() {}, get() { return null; }, list: [] },
               fonts: { add() {}, get() { return []; } },
