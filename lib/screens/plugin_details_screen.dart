@@ -6,6 +6,7 @@ import '../models/plugin.dart';
 import '../services/plugin_runtime.dart';
 import '../services/plugin_service.dart';
 import '../services/review_service.dart';
+import '../widgets/command_palette.dart';
 
 class PluginDetailsScreen extends StatefulWidget {
   final Plugin plugin;
@@ -181,7 +182,7 @@ class _PluginDetailsScreenState extends State<PluginDetailsScreen> {
             children: [
               Text(p.name, style: const TextStyle(color: VscodeTheme.fg, fontSize: 18, fontWeight: FontWeight.w600)),
               const SizedBox(height: 2),
-              Text('${p.author} · v${p.version}${p.isLibrary ? ' · LIB' : ''}',
+              Text('${p.author} • v${p.version}${p.isLibrary ? ' • LIB' : ''}',
                 style: const TextStyle(color: VscodeTheme.fgMuted, fontSize: 12)),
               const SizedBox(height: 6),
               StarRow(rating: p.rating, reviewsCount: p.reviewsCount, downloads: p.downloads),
@@ -197,7 +198,7 @@ class _PluginDetailsScreenState extends State<PluginDetailsScreen> {
               ],
               if (p.dependencies.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text('???????????: ${p.dependencies.join(', ')}',
+                Text('Зависимости: ${p.dependencies.join(', ')}',
                   style: const TextStyle(color: VscodeTheme.fgMuted, fontSize: 11)),
               ],
             ],
@@ -229,7 +230,7 @@ class _PluginDetailsScreenState extends State<PluginDetailsScreen> {
               : ElevatedButton.icon(
                   onPressed: _installed ? _uninstall : _install,
                   icon: Icon(_installed ? Icons.delete_outline : Icons.download, size: 16),
-                  label: Text(_installed ? 'Скачано' : 'Скачать'),
+                  label: Text(_installed ? 'Удалить' : 'Установить'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _installed ? VscodeTheme.red : VscodeTheme.accent,
                     foregroundColor: Colors.white,
@@ -246,6 +247,18 @@ class _PluginDetailsScreenState extends State<PluginDetailsScreen> {
             side: const BorderSide(color: VscodeTheme.border),
           ),
         ),
+        if (_installed) ...[
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: () => showPluginCommandPalette(context),
+            icon: const Icon(Icons.bolt_outlined, size: 14),
+            label: const Text('Команды'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: VscodeTheme.fgMuted,
+              side: const BorderSide(color: VscodeTheme.border),
+            ),
+          ),
+        ],
       ],
     );
   }
