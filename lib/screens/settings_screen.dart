@@ -43,8 +43,8 @@ String _editorThemeLabel(String id) => _editorThemes.entries
     .key;
 
 const _editorEngines = <String, String>{
-  'Monaco (стабильный)': 'monaco',
-  'CodeMirror 6 (beta)': 'codemirror',
+  'CodeMirror 6': 'codemirror',
+  'Monaco (резервный)': 'monaco',
 };
 
 String _editorEngineLabel(String id) => _editorEngines.entries
@@ -220,7 +220,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _dropdown(context, 'Движок редактора',
             _editorEngineLabel(s.editorEngine),
             _editorEngines.keys.toList(),
-            (v) => s.set('editor.engine', _editorEngines[v] ?? 'monaco')),
+            (v) => s.set('editor.engine', _editorEngines[v] ?? 'codemirror')),
           _dropdown(context, lang.tr('settings.editor_theme'),
             _editorThemeLabel(s.editorTheme),
             _editorThemes.keys.toList(),

@@ -1448,7 +1448,23 @@ class PluginSandbox {
               url: { open: (u) => window.open(String(u||''), '_blank') },
               Url: { basename:(p)=>String(p||'').split(/[\\/]/).pop()||'', dirname:(p)=>String(p||'').replace(/[\\/][^\\/]*$/,'') },
               openFolder: { add() {}, remove() {} },
-              themes: { add() {}, update() {}, get() { return {}; }, list: [] },
+              themes: (() => {
+                const store = {};
+                return {
+                  add(name, theme) { store[String(name)] = theme || {}; },
+                  update(name, theme) { store[String(name)] = Object.assign(store[String(name)] || {}, theme || {}); },
+                  get(name) { return arguments.length ? store[String(name)] : store; },
+                  remove(name) { delete store[String(name)]; },
+                  list: store,
+                };
+              })(),
+              editorThemes: {
+                get list() { return map ? map('themes').list : {}; },
+                add(name, theme) { const m = map('themes'); if (m && m.add) m.add(name, theme); },
+                get(name) { const m = map('themes'); return m && m.get ? m.get(name) : null; },
+                remove(name) { const m = map('themes'); if (m && m.remove) m.remove(name); },
+              },
+              editorLanguages: { add() {}, remove() {}, get() { return null; }, list: [] },
               fonts: { add() {}, get() { return []; } },
               helpers: { uuid(){ return 'id-'+Math.random().toString(16).slice(2); } },
             };

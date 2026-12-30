@@ -61,6 +61,7 @@ try {
   const wrapComp = new Compartment();
   const tabComp = new Compartment();
   const fontComp = new Compartment();
+  const heavyComp = new Compartment();
 
   let currentFilename = 'untitled';
   let currentLanguage = 'plaintext';
@@ -103,6 +104,10 @@ try {
         '&': { backgroundColor: '#ffffff', color: '#1e1e1e' },
         '.cm-content': { caretColor: '#1e1e1e' },
         '.cm-gutters': { background: '#f5f5f5', color: '#6e7681', border: 'none' },
+        '.cm-activeLine': { backgroundColor: '#f0f4ff' },
+        '.cm-activeLineGutter': { backgroundColor: '#e8edf7' },
+        '.cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection': { backgroundColor: '#b3d4fc' },
+        '.cm-matchingBracket': { backgroundColor: '#d0e7ff', outline: '1px solid #7aa7d9' },
         '&.cm-focused .cm-cursor': { borderLeftColor: '#1e1e1e' }
       }, { dark: false }), syntaxHighlighting(defaultHighlightStyle, { fallback: true })];
     }
@@ -200,7 +205,6 @@ try {
       extensions: [
         lineNumbers(),
         highlightActiveLineGutter(),
-        foldGutter(),
         drawSelection(),
         history(),
         highlightSpecialChars(),
@@ -208,11 +212,10 @@ try {
         closeBrackets(),
         indentOnInput(),
         highlightActiveLine(),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-        autocompletion({ override: [xuncodeCompletionSource], activateOnTyping: true }),
         keymap.of([indentWithTab, ...closeBracketsKeymap, ...completionKeymap, ...defaultKeymap, ...historyKeymap]),
         saveKeymap,
         updateListener,
+        heavyComp.of([foldGutter(), syntaxHighlighting(defaultHighlightStyle, { fallback: true }), autocompletion({ override: [xuncodeCompletionSource], activateOnTyping: true })]),
         langComp.of([]),
         themeComp.of(themeExt('xuncode-dark')),
         wrapComp.of(EditorView.lineWrapping),
@@ -306,12 +309,20 @@ try {
     onDidChangeCursorPosition() {}
   };
 
+  function applyDocWeight(length) {
+    const large = length > 800000;
+    editorView.dispatch({ effects: heavyComp.reconfigure(large ? [] : [foldGutter(), syntaxHighlighting(defaultHighlightStyle, { fallback: true }), autocompletion({ override: [xuncodeCompletionSource], activateOnTyping: true })]) });
+    return large;
+  }
+
   window.loadFile = function(content, language, filename, path) {
     currentLanguage = language || 'plaintext';
     currentFilename = filename || 'untitled';
     window.__xc_currentPath = path || filename || '';
-    setText(content ?? '');
-    editorView.dispatch({ effects: langComp.reconfigure(langExt(currentLanguage)) });
+    const text = String(content ?? '');
+    setText(text);
+    const large = applyDocWeight(text.length);
+    editorView.dispatch({ effects: langComp.reconfigure(large ? [] : langExt(currentLanguage)) });
     editorView.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
     editorView.focus();
   };

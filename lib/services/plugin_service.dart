@@ -143,6 +143,13 @@ class PluginService {
     }
   }
 
+  static String _fallbackPluginId(Directory dir) {
+    final segs = dir.uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    final raw = segs.isNotEmpty ? segs.last : 'plugin';
+    final cleaned = raw.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '-');
+    return cleaned.isEmpty ? 'plugin' : cleaned.toLowerCase();
+  }
+
   static Future<InstalledPlugin> installFromLocalFolder(String folderPath) async {
     final src = Directory(folderPath);
     if (!await src.exists()) {
@@ -156,12 +163,10 @@ class PluginService {
     if (manifest is! Map) {
       throw Exception('plugin.json must be an object');
     }
-    final id = manifest['id']?.toString();
+    final rawId = manifest['id']?.toString();
+    final id = (rawId == null || rawId.isEmpty) ? _fallbackPluginId(src) : rawId;
     final version = manifest['version']?.toString() ?? '1.0.0';
     final mainName = manifest['main']?.toString() ?? 'main.js';
-    if (id == null || id.isEmpty) {
-      throw Exception('plugin.json missing required "id"');
-    }
     final mainFile = File('${src.path}/$mainName');
     if (!await mainFile.exists()) {
       throw Exception('main file "$mainName" not found');
@@ -389,12 +394,10 @@ class PluginService {
     if (manifest is! Map) {
       throw Exception('plugin.json must be an object');
     }
-    final id = manifest['id']?.toString();
+    final rawId = manifest['id']?.toString();
+    final id = (rawId == null || rawId.isEmpty) ? _fallbackPluginId(inner) : rawId;
     final version = manifest['version']?.toString() ?? '1.0.0';
     final mainName = manifest['main']?.toString() ?? 'main.js';
-    if (id == null || id.isEmpty) {
-      throw Exception('plugin.json missing required "id"');
-    }
     final mainFile = File('${inner.path}/$mainName');
     if (!await mainFile.exists()) {
       throw Exception('main file "$mainName" not found');
