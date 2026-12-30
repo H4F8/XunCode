@@ -1,3 +1,5 @@
 ﻿.vercel
 .env*
 target/
+
+.vercel

@@ -1,3 +1,6 @@
 [submodule "mobile_core"]
 	path = mobile_core
 	url = https://github.com/H4F8/xuncode-core.git
+[submodule "one-tap-runner"]
+	path = one-tap-runner
+	url = https://github.com/Hinderchik/one-tap-runner.git
