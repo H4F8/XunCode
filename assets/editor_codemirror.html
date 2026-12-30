@@ -349,9 +349,26 @@ try {
     const text = getText();
     const caseSensitive = !!(options && options.caseSensitive);
     const wholeWord = !!(options && options.wholeWord);
+    const useRegex = !!(options && options.regex);
+    const out = [];
+    if (useRegex) {
+      try {
+        let src = String(query);
+        if (wholeWord) src = `\\b(?:${src})\\b`;
+        const re = new RegExp(src, caseSensitive ? 'g' : 'gi');
+        let m;
+        while ((m = re.exec(text)) !== null) {
+          const from = m.index;
+          const to = from + (m[0] ? m[0].length : 0);
+          if (to <= from) { re.lastIndex++; continue; }
+          out.push({ from, to });
+          if (out.length > 5000) break;
+        }
+      } catch (_) {}
+      return out;
+    }
     const hay = caseSensitive ? text : text.toLowerCase();
     const needle = caseSensitive ? String(query) : String(query).toLowerCase();
-    const out = [];
     let i = 0;
     while (i <= hay.length - needle.length) {
       const j = hay.indexOf(needle, i);

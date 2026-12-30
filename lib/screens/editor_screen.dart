@@ -379,6 +379,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final lineCtrl = TextEditingController();
     bool caseSensitive = false;
     bool wholeWord = false;
+    bool useRegex = false;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -423,7 +424,13 @@ class _EditorScreenState extends State<EditorScreen> {
                       onSelected: (v) => setModalState(() => wholeWord = v),
                       visualDensity: VisualDensity.compact,
                     ),
-                    const Text('\u0423\u0447\u0438\u0442\u044b\u0432\u0430\u0442\u044c \u0440\u0435\u0433\u0438\u0441\u0442\u0440 / \u0441\u043b\u043e\u0432\u043e \u0446\u0435\u043b\u0438\u043a\u043e\u043c', style: TextStyle(color: VscodeTheme.fgMuted, fontSize: 12)),
+                    FilterChip(
+                      label: const Text('.*', style: TextStyle(fontSize: 12)),
+                      selected: useRegex,
+                      onSelected: (v) => setModalState(() => useRegex = v),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    const Text('\u0420\u0435\u0433\u0438\u0441\u0442\u0440 / \u0441\u043b\u043e\u0432\u043e / regex', style: TextStyle(color: VscodeTheme.fgMuted, fontSize: 12)),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -431,10 +438,10 @@ class _EditorScreenState extends State<EditorScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    ElevatedButton(onPressed: () async { await _editorBridge?.findNext(findCtrl.text, caseSensitive: caseSensitive, wholeWord: wholeWord); }, child: const Text('\u041d\u0430\u0439\u0442\u0438')),
-                    ElevatedButton(onPressed: () async { await _editorBridge?.replaceNext(findCtrl.text, replaceCtrl.text, caseSensitive: caseSensitive, wholeWord: wholeWord); }, child: const Text('\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c')),
+                    ElevatedButton(onPressed: () async { await _editorBridge?.findNext(findCtrl.text, caseSensitive: caseSensitive, wholeWord: wholeWord, regex: useRegex); }, child: const Text('\u041d\u0430\u0439\u0442\u0438')),
+                    ElevatedButton(onPressed: () async { await _editorBridge?.replaceNext(findCtrl.text, replaceCtrl.text, caseSensitive: caseSensitive, wholeWord: wholeWord, regex: useRegex); }, child: const Text('\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c')),
                     ElevatedButton(onPressed: () async {
-                      final n = await _editorBridge?.replaceAll(findCtrl.text, replaceCtrl.text, caseSensitive: caseSensitive, wholeWord: wholeWord) ?? 0;
+                      final n = await _editorBridge?.replaceAll(findCtrl.text, replaceCtrl.text, caseSensitive: caseSensitive, wholeWord: wholeWord, regex: useRegex) ?? 0;
                       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('\u0417\u0430\u043c\u0435\u043d\u0435\u043d\u043e: $n')));
                     }, child: const Text('\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c \u0432\u0441\u0451')),
                   ],
