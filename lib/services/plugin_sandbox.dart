@@ -1254,8 +1254,14 @@ class PluginSandbox {
         };
 
         const acodeCommands = {
-          add: (name, fn) => { __acodeCommands[name] = fn; },
-          remove: (name) => { delete __acodeCommands[name]; },
+          add: (name, fn) => {
+            __acodeCommands[name] = fn;
+            try { commandsApi.register(name, fn); } catch (_) {}
+          },
+          remove: (name) => {
+            delete __acodeCommands[name];
+            try { commandsApi.unregister(name); } catch (_) {}
+          },
           execute: async (id, ...args) => {
             if (__acodeCommands[id]) return await __acodeCommands[id](...args);
             if (commandsApi && commandsApi.execute) return await commandsApi.execute(id, args);
