@@ -24,7 +24,7 @@ typedef QuickPickCallback = Future<String?> Function(List<String> items, String?
 
 class PluginSandbox {
   final InstalledPlugin plugin;
-  final EditorBridge editor;
+  EditorBridge editor;
   final UiCallback onUiMessage;
   final OpenFileCallback? onOpenFile;
   final InputBoxCallback? onShowInputBox;
@@ -47,9 +47,11 @@ class PluginSandbox {
     this.onShowQuickPick,
   });
 
-  Future<void> load() async {
+  Future<void> load({Map<String, String>? initialFile}) async {
     final code = await PluginService.readPluginCode(plugin);
-    if (RustCore.isAvailable) {
+    // Only the WebView receives active-file notifications.
+    final acodePlugin = RegExp(r'\bsetPlugin(?:Init|Unmount)\b').hasMatch(code);
+    if (!acodePlugin && RustCore.isAvailable) {
       try {
         await RustCore.pluginLoad(plugin.id, code);
         _nativeMode = true;
@@ -72,7 +74,7 @@ class PluginSandbox {
         // Fall back to WebView sandbox below.
       }
     }
-    final html = _bootstrapHtml(plugin.id, code);
+    final html = _bootstrapHtml(plugin.id, code, initialFile);
     _headless = HeadlessInAppWebView(
       initialData: InAppWebViewInitialData(
         data: html,
@@ -90,8 +92,22 @@ class PluginSandbox {
         _ctrl = c;
         _registerHostHandlers(c);
       },
-      onLoadStop: (_, __) {
-        if (!_ready.isCompleted) _ready.complete();
+      onLoadStop: (controller, _) async {
+        if (_ready.isCompleted) return;
+        try {
+          final result = await controller.callAsyncJavaScript(
+            functionBody: '''
+              if (typeof window.__startPlugin !== 'function') {
+                throw new Error('Plugin script did not load');
+              }
+              await window.__startPlugin();
+            ''',
+          ).timeout(const Duration(seconds: 15));
+          if (result?.error != null) throw StateError(result!.error.toString());
+          if (!_ready.isCompleted) _ready.complete();
+        } catch (error, stack) {
+          if (!_ready.isCompleted) _ready.completeError(error, stack);
+        }
       },
     );
     await _headless!.run();
@@ -107,7 +123,9 @@ class PluginSandbox {
       return;
     }
     try {
-      await _ctrl?.evaluateJavascript(source: 'window.__plugin_deactivate && window.__plugin_deactivate();');
+      await _ctrl?.callAsyncJavaScript(
+        functionBody: 'await window.__plugin_deactivate?.();',
+      ).timeout(const Duration(seconds: 3));
     } catch (_) {}
     try {
       await _headless?.dispose();
@@ -160,6 +178,13 @@ class PluginSandbox {
         if (args.isEmpty) return null;
         final id = args[0]?.toString() ?? '';
         if (id.isNotEmpty) _registeredCommands.add(id);
+        return null;
+      },
+    );
+    c.addJavaScriptHandler(
+      handlerName: 'host.unregisterCommand',
+      callback: (args) {
+        if (args.isNotEmpty) _registeredCommands.remove(args.first?.toString());
         return null;
       },
     );
@@ -661,9 +686,8 @@ class PluginSandbox {
     return _preferRust<Map<String, Object>?>(
       () => RustCore.stat(path),
       () async {
-        final f = File(path);
-        if (!await f.exists()) return null;
-        final stat = await f.stat();
+        final stat = await FileStat.stat(path);
+        if (stat.type == FileSystemEntityType.notFound) return null;
         return {
           'size': stat.size,
           'modified': stat.modified.toIso8601String(),
@@ -971,7 +995,9 @@ class PluginSandbox {
     } catch (_) {}
   }
 
-  String _bootstrapHtml(String pluginId, String code) {
+  String _bootstrapHtml(String pluginId, String code, Map<String, String>? initialFile) {
+    final initialJson = jsonEncode(initialFile).replaceAll('<', r'\u003c');
+    final pluginJson = jsonEncode(pluginId).replaceAll('<', r'\u003c');
     const runtime = r'''
       (function () {
         const pending = new Map();
@@ -1187,9 +1213,15 @@ class PluginSandbox {
             commands.set(id, cb);
             window.flutter_inappwebview.callHandler('host.registerCommand', id);
           },
-          executeCommand: (id) => {
+          register: (id, cb) => commandsApi.registerCommand(id, cb),
+          unregister: (id) => {
+            if (commands.delete(id)) {
+              window.flutter_inappwebview.callHandler('host.unregisterCommand', id);
+            }
+          },
+          executeCommand: (id, ...args) => {
             const cb = commands.get(id);
-            return cb ? Promise.resolve(cb()) : Promise.resolve(null);
+            return cb ? Promise.resolve(cb(...args)) : Promise.resolve(null);
           },
         };
 
@@ -1224,10 +1256,9 @@ class PluginSandbox {
         window.vscode = window.xuncode;
 
         // Acode compatibility layer (expanded)
-        const __acodeModules = {};
+        const __acodeModules = Object.create(null);
         const __acodePluginInits = {};
         const __acodePluginUnmounts = {};
-        const __acodeCommands = {};
 
         const acodeFsBase = Object.assign({}, fs, {
           readFile: (path, encoding) => fs.readFile(path),
@@ -1237,7 +1268,7 @@ class PluginSandbox {
           lsDir: (path) => fs.listDir(path),
           delete: (path) => fs.deleteFile(path),
           deleteFile: (path) => fs.deleteFile(path),
-          stat: async (path) => ({ exists: await fs.exists(path) }),
+          stat: (path) => fs.stat(path),
           createFile: async (path, data) => fs.writeFile(path, data ?? ''),
           mkdir: async (path) => fs.createDir(path),
           createDirectory: async (path) => fs.createDir(path),
@@ -1251,8 +1282,8 @@ class PluginSandbox {
           rmdir: (path) => fs.deleteDir(path),
           readText: (path) => fs.readFile(path),
           writeText: (path, data) => fs.writeFile(path, data),
-          isFile: async (path) => { try { await fs.listDir(path); return false; } catch (_) { return fs.exists(path); } },
-          isDirectory: async (path) => { try { await fs.listDir(path); return true; } catch (_) { return false; } },
+          isFile: async path => !!(await fs.stat(path))?.isFile,
+          isDirectory: async path => !!(await fs.stat(path))?.isDir,
         });
         const acodeFile = (p) => ({
           readFile: () => acodeFsBase.readFile(p),
@@ -1276,11 +1307,11 @@ class PluginSandbox {
           isDirectory: () => acodeFsBase.isDirectory(p),
           createFile: (name, data) => acodeFsBase.createFile((p.replace(/[\\/]+$/,'') + '/' + String(name||'')).replace(/\\/g,'/'), data),
           name: p.split(/[\\/]/).pop() || '',
-          url: p,
+          url: p, uri: p, path: p,
         });
         const acodeFs = Object.assign(function(url) {
           const p = String(url || '');
-          return Object.assign(acodeFile(p), acodeFsBase);
+          return Object.assign({}, acodeFsBase, acodeFile(p));
         }, acodeFsBase);
 
         const acodeSession = {
@@ -1317,41 +1348,71 @@ class PluginSandbox {
           getSession: () => acodeSession,
           session: acodeSession,
           commands: {
-            addCommand: (cmd) => {
-              if (!cmd || !cmd.name) return;
-              const fn = typeof cmd.exec === 'function' ? cmd.exec : (typeof cmd.run === 'function' ? cmd.run : () => {});
-              __acodeCommands[cmd.name] = fn;
-              try { commandsApi.register(cmd.name, fn); } catch (_) {}
-            },
-            removeCommand: (name) => { delete __acodeCommands[name]; try { commandsApi.unregister(name); } catch (_) {} },
-            exec: (name, ...args) => (__acodeCommands[name] ? __acodeCommands[name](...args) : null),
+            addCommand: cmd => acodeCommands.add(cmd),
+            removeCommand: cmd => acodeCommands.remove(cmd),
+            exec: (name, ...args) => acodeCommands.execute(name, ...args),
           },
           on() {}, off() {}, onDidChange() {}, onDidChangeSelection() {},
         };
         const acodeEditorManager = {
           editor: acodeEditor,
-          activeFile: { name: '', filename: '', id: '', location: '', uri: '', session: {} },
+          activeFile: null,
           files: [],
-          getFile: async () => ({ ...(acodeEditorManager.activeFile || {}), name: window.__xc_activeName || (acodeEditorManager.activeFile && acodeEditorManager.activeFile.name) || '' }),
-          addCommand: (cmd) => { if (cmd && cmd.name) __acodeCommands[cmd.name] = cmd.exec; },
-          removeCommand: (name) => { delete __acodeCommands[name]; },
-          on() {}, off() {}, emit() {},
+          getFile(test) {
+            if (test == null) return this.activeFile;
+            return this.files.find(f => f.id === test || f.uri === test || f.name === test);
+          },
+          addCommand: cmd => acodeCommands.add(cmd),
+          removeCommand: cmd => acodeCommands.remove(cmd),
+          on(event, listener) {
+            if (!listeners.has(event)) listeners.set(event, new Set());
+            listeners.get(event).add(listener);
+            return () => acodeEditorManager.off(event, listener);
+          },
+          off(event, listener) { listeners.get(event)?.delete(listener); },
+          emit(event, ...args) {
+            for (const listener of [...(listeners.get(event) || [])]) {
+              try {
+                Promise.resolve(listener(...args)).catch(e => __reportPluginError(e, event));
+              } catch (e) { __reportPluginError(e, event); }
+            }
+          },
         };
+        const listeners = new Map();
+        on('onSave', path => acodeEditorManager.emit('save-file', acodeEditorManager.getFile(path) || path));
+        on('onEditorChange', text => acodeEditorManager.emit('change', text));
+        on('onCursorMove', pos => acodeEditorManager.emit('cursor-change', pos));
 
+        const descriptors = new Map();
         const acodeCommands = {
-          add: (name, fn) => {
-            __acodeCommands[name] = fn;
-            try { commandsApi.register(name, fn); } catch (_) {}
+          add(command, fn) {
+            if (Array.isArray(command)) return command.forEach(c => acodeCommands.add(c));
+            const name = typeof command === 'string' ? command : command?.name;
+            const handler = fn || command?.exec || command?.run;
+            if (!name || typeof handler !== 'function') throw new TypeError('Invalid command');
+            const run = typeof command === 'string' ? handler : (...args) => handler.call(command, acodeEditor, ...args);
+            descriptors.set(name, typeof command === 'string' ? {name, exec: handler} : command);
+            commandsApi.register(name, run);
           },
-          remove: (name) => {
-            delete __acodeCommands[name];
-            try { commandsApi.unregister(name); } catch (_) {}
+          remove(command) {
+            const name = typeof command === 'string' ? command : command?.name;
+            descriptors.delete(name);
+            commandsApi.unregister(name);
           },
-          execute: async (id, ...args) => {
-            if (__acodeCommands[id]) return await __acodeCommands[id](...args);
-            if (commandsApi && commandsApi.execute) return await commandsApi.execute(id, args);
-            return invoke('commands.execute', { id: String(id), args: args || [] });
+          execute: (id, ...args) => commandsApi.executeCommand(id, ...args),
+        };
+        acodeCommands.exec = acodeCommands.execute;
+        acodeCommands.addCommand = acodeCommands.add;
+        acodeCommands.removeCommand = acodeCommands.remove;
+        acodeCommands.registry = {
+          add: acodeCommands.add,
+          remove: acodeCommands.remove,
+          execute(name, view, args) {
+            const command = descriptors.get(name);
+            if (!command) return false;
+            return (command.exec || command.run).call(command, view || acodeEditor, args);
           },
+          list: () => Array.from(descriptors.values()),
         };
 
         const acodeSettings = {
@@ -1361,12 +1422,20 @@ class PluginSandbox {
           value: {},
         };
 
+        const builtinModules = new Map();
         window.acode = {
+          addCommand: acodeCommands.add,
+          removeCommand: acodeCommands.remove,
+          execCommand: acodeCommands.registry.execute,
+          listCommands: acodeCommands.registry.list,
+          alert: (...args) => window.acode.require('alert')(...args),
           addIcon() {},
           setLoadingMessage() {},
-          define(name, obj) { __acodeModules[name] = obj; return obj; },
+          define(name, obj) { __acodeModules[String(name).toLowerCase()] = obj; return obj; },
           require(name) {
-            if (__acodeModules[name]) return __acodeModules[name];
+            name = String(name).toLowerCase();
+            if (Object.prototype.hasOwnProperty.call(__acodeModules, name)) return __acodeModules[name];
+            if (builtinModules.size) return builtinModules.get(name) || null;
             const map = {
               fs: acodeFs,
               fsOperation: acodeFs,
@@ -1374,9 +1443,9 @@ class PluginSandbox {
               appSettings: acodeSettings,
               toast: (msg) => ui.showMessage(String(msg ?? '')),
               alert: (title, msg) => ui.showMessage(String(msg ?? title ?? '')),
-              confirm: async (title, msg) => !!(await ui.showQuickPick(['OK','Cancel'], String(msg ?? title ?? 'Confirm')) === 'OK'),
-              prompt: (title, opts) => ui.showInputBox(String(title ?? ''), opts?.placeholder || opts || '', opts?.defaultValue || opts?.value || ''),
-              select: (title, items) => ui.showQuickPick((items || []).map((i) => typeof i === 'string' ? i : (i?.value ?? i?.text ?? i?.name ?? String(i))), String(title ?? '')),
+              confirm: async (title, msg) => !!(await ui.showQuickPick(['OK','Cancel'], {title: String(msg ?? title ?? 'Confirm')}) === 'OK'),
+              prompt: (title, opts) => ui.showInputBox({title, placeholder: opts?.placeholder || (typeof opts === 'string' ? opts : ''), value: opts?.defaultValue ?? opts?.value}),
+              select: (title, items) => ui.showQuickPick((items || []).map((i) => typeof i === 'string' ? i : (i?.value ?? i?.text ?? i?.name ?? String(i))), {title}),
               loader: { create(){ return { show(){}, hide(){}, destroy(){} }; }, show(){}, hide(){} },
               editorManager: acodeEditorManager,
               commands: acodeCommands,
@@ -1445,8 +1514,7 @@ class PluginSandbox {
                 this.readFile = async () => '';
                 this.remove = async () => {};
               },
-              url: { open: (u) => window.open(String(u||''), '_blank') },
-              Url: { basename:(p)=>String(p||'').split(/[\\/]/).pop()||'', dirname:(p)=>String(p||'').replace(/[\\/][^\\/]*$/,'') },
+              url: { open: (u) => window.open(String(u||''), '_blank'), basename:(p)=>String(p||'').split(/[\\/]/).pop()||'', dirname:(p)=>String(p||'').replace(/[\\/][^\\/]*$/,'') },
               openFolder: { add() {}, remove() {} },
               themes: (() => {
                 const store = {};
@@ -1468,11 +1536,12 @@ class PluginSandbox {
               fonts: { add() {}, get() { return []; } },
               helpers: { uuid(){ return 'id-'+Math.random().toString(16).slice(2); } },
             };
-            return map[name] || null;
+            for (const [key, value] of Object.entries(map)) builtinModules.set(key.toLowerCase(), value);
+            return builtinModules.get(name) || null;
           },
           setPluginInit(id, initFn, settings) {
             __acodePluginInits[id] = initFn;
-            if (settings) {
+            if (typeof settings === 'function' || typeof settings?.show === 'function' || typeof settings?.open === 'function') {
               try {
                 const cmdId = 'acode.settings.' + String(id || 'plugin');
                 commandsApi.register(cmdId, async () => {
@@ -1499,16 +1568,14 @@ class PluginSandbox {
           window.__xc_activeName = name;
           window.__xc_activePath = path;
           window.__xc_activeLanguage = language;
-          acodeEditorManager.activeFile = {
-            name: name,
-            filename: name,
-            id: path || name,
-            location: path,
-            uri: path,
-            path: path,
-            language: language,
-            session: {},
-          };
+          const previous = acodeEditorManager.activeFile;
+          const file = path || name ? {
+            name, filename: name, id: path || name, location: path, uri: path,
+            path, language, session: acodeSession,
+          } : null;
+          acodeEditorManager.activeFile = file;
+          acodeEditorManager.files = file ? [file] : [];
+          if (previous?.id !== file?.id) acodeEditorManager.emit('switch-file', file);
         };
 
         const moduleObj = { exports: {} };
@@ -1540,6 +1607,8 @@ class PluginSandbox {
           },
           writeJSON: async (obj) => __acodeCacheObj.writeText(JSON.stringify(obj ?? {})),
         };
+        __acodeCacheObj.readFile = __acodeCacheObj.readText;
+        __acodeCacheObj.writeFile = __acodeCacheObj.writeText;
         let __acodePageEl = document.getElementById('acode-page');
         if (!__acodePageEl) {
           __acodePageEl = document.createElement('div');
@@ -1550,35 +1619,29 @@ class PluginSandbox {
         window.__acode_showPage = function () { __acodePageEl.style.display = 'block'; };
         window.__acode_hidePage = function () { __acodePageEl.style.display = 'none'; };
 
-        window.__plugin_activate = function () {
-          try {
-            const ex = window.module.exports || window.exports || {};
-            window.__plugin_exports = ex;
-            if (typeof ex.activate === 'function') {
-              ex.activate(window.xuncode);
-              return;
+        window.__plugin_activate = async function () {
+          const ex = window.module.exports || window.exports || {};
+          window.__plugin_exports = ex;
+          if (typeof ex.activate === 'function') return ex.activate(window.xuncode);
+          const baseUrl = 'plugins/' + String(window.__xc_pluginId || 'plugin') + '/';
+          for (const fn of Object.values(__acodePluginInits)) {
+            if (typeof fn === 'function') {
+              await fn(baseUrl, __acodePageEl, {
+                cacheFileUrl: __acodeCacheObj.uri, cacheFile: __acodeCacheObj,
+              });
             }
-            // Acode plugin compat: call registered init(s)
-            const ids = Object.keys(__acodePluginInits || {});
-            const baseUrl = 'plugins/' + String(window.__xc_pluginId || 'plugin') + '/';
-            for (const id of ids) {
-              try {
-                const fn = __acodePluginInits[id];
-                if (typeof fn === 'function') fn(baseUrl, __acodePageEl, { cacheFileUrl: __acodeCacheObj.uri, cacheFile: __acodeCacheObj });
-              } catch (e) { console.error('acode plugin init failed', e); }
-            }
-          } catch (e) { console.error('plugin activate failed', e); }
+          }
         };
 
-        window.__plugin_deactivate = function () {
+        window.__plugin_deactivate = async function () {
           try {
             const ex = window.__plugin_exports || window.module.exports || window.exports || {};
-            if (typeof ex.deactivate === 'function') ex.deactivate();
+            if (typeof ex.deactivate === 'function') await ex.deactivate();
           } catch (e) { console.error('plugin deactivate failed', e); }
           try {
             const ids = Object.keys(__acodePluginUnmounts || {});
             for (const id of ids) {
-              try { typeof __acodePluginUnmounts[id] === 'function' && __acodePluginUnmounts[id](); } catch (e) { console.error('acode unmount failed', e); }
+              try { typeof __acodePluginUnmounts[id] === 'function' && await __acodePluginUnmounts[id](); } catch (e) { console.error('acode unmount failed', e); }
             }
           } catch (_) {}
         };
@@ -1587,16 +1650,15 @@ class PluginSandbox {
     return '''
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"></head><body>
-<script>window.__xc_pluginId = ${jsonEncode(pluginId)};</script>
+<script>window.__xc_pluginId = $pluginJson;</script>
 <script>$runtime</script>
 <script>
-try {
-  $code
-} catch (e) {
-  console.error('plugin top-level error', e);
-}
+window.__xuncode_setActiveFile($initialJson);
+window.__startPlugin = async function () {
+  ${code.replaceAll(RegExp(r'</script', caseSensitive: false), r'<\/script')}
+  await window.__plugin_activate();
+};
 </script>
-<script>window.__plugin_activate && window.__plugin_activate();</script>
 </body></html>
 ''';
   }

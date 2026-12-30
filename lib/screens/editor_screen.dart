@@ -24,7 +24,11 @@ import 'settings_screen.dart';
 import 'marketplace_screen.dart';
 
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key});
+  const EditorScreen({super.key, this.editorBuilder});
+
+  // Widget tests run without an Android platform view.
+  @visibleForTesting
+  final WidgetBuilder? editorBuilder;
 
   @override
   State<EditorScreen> createState() => _EditorScreenState();
@@ -37,7 +41,7 @@ class _EditorScreenState extends State<EditorScreen> {
   InAppWebViewController? _webCtrl;
   EditorBridge? _editorBridge;
   ActivityBarItem _activeBar = ActivityBarItem.explorer;
-  bool _sidebarVisible = true;
+  bool _sidebarVisible = false;
   bool _terminalVisible = false;
   double _terminalHeight = 280;
   String _currentLang = 'plaintext';
@@ -74,13 +78,14 @@ class _EditorScreenState extends State<EditorScreen> {
     final filesModel = context.read<OpenFilesModel>();
     filesModel.open(OpenFile(uri: path, name: name, content: content));
     unawaited(RecentFiles.push(path, name));
-    _loadInEditor(content, name, uri: path);
+    _loadInEditor(filesModel.active!.content, name, uri: path);
     PluginRuntime.instance.fireFileOpen(path);
     _maybeIndexProject(path);
     final width = MediaQuery.of(context).size.width;
     if (width < _kTabletBreakpoint) {
-      if (Navigator.canPop(context)) Navigator.pop(context);
       _scaffoldKey.currentState?.closeDrawer();
+    }
+    if (width < 840) {
       setState(() => _sidebarVisible = false);
     }
   }
@@ -121,6 +126,11 @@ class _EditorScreenState extends State<EditorScreen> {
         _loadInEditor(active.content, active.name, uri: active.uri);
       } else {
         _loadedUri = null;
+        _editorReady = false;
+        _webCtrl = null;
+        _editorBridge?.dispose();
+        _editorBridge = null;
+        await PluginRuntime.instance.notifyActiveFile(name: '', path: '', language: '');
       }
     } finally {
       _switchingFile = false;
@@ -201,28 +211,44 @@ class _EditorScreenState extends State<EditorScreen> {
                   onFileOpen: _openFile,
                 ),
           body: SafeArea(
-            child: filesModel.active == null
-                // Р‘РµР· РѕС‚РєСЂС‹С‚С‹С… С„Р°Р№Р»РѕРІ РїРѕРєР°Р·С‹РІР°РµРј СЃС‚Р°СЂС‚РѕРІРѕРµ РјРµРЅСЋ,
-                // Р° РЅРµ РїРѕР»РѕС‚РЅРѕ СЂРµРґР°РєС‚РѕСЂР°.
-                ? EditorHome(
-                    onOpenFile: _openFile,
-                    onImportFile: _pickAndOpenFile,
-                  )
-                : Column(
-                    children: [
-                      Expanded(
-                        child: isTablet
-                            ? _buildTabletLayout(filesModel, settings)
-                            : _buildPhoneLayout(filesModel, settings),
-                      ),
-                    ],
-                  ),
+            child: Row(children: [
+              if (isTablet)
+                ActivityBar(
+                  selected: _activeBar,
+                  onSelect: _onActivityBarSelect,
+                  settingsBadge: context.watch<UpdateModel>().hasSoftBadge,
+                ),
+              if (isTablet && _sidebarVisible && constraints.maxWidth >= 840)
+                _sidebar(filesModel),
+              Expanded(
+                key: const ValueKey('workspace'),
+                child: Stack(fit: StackFit.expand, children: [
+                  if (filesModel.active == null)
+                    EditorHome(onOpenFile: _openFile, onImportFile: _pickAndOpenFile)
+                  else
+                    _workspace(filesModel, settings, isTablet),
+                  if (isTablet && _sidebarVisible && constraints.maxWidth < 840) ...[
+                    ModalBarrier(
+                      color: Colors.black38,
+                      dismissible: true,
+                      onDismiss: () => setState(() => _sidebarVisible = false),
+                    ),
+                    Align(alignment: Alignment.centerLeft, child: _sidebar(filesModel)),
+                  ],
+                ]),
+              ),
+            ]),
           ),
-          bottomNavigationBar: isTablet ? null : _buildPhoneNav(),
+          bottomNavigationBar: isTablet || MediaQuery.viewInsetsOf(context).bottom > 0
+              ? null : _buildPhoneNav(),
         );
       },
     );
   }
+
+  Widget _sidebar(OpenFilesModel files) => Sidebar(
+    activePanel: _activeBar.name, filesModel: files, onFileOpen: _openFile,
+  );
 
   Future<void> _pickAndOpenFile() async {
     final f = await FileService.importFile();
@@ -230,112 +256,39 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
 
-  Widget _buildTabletLayout(OpenFilesModel filesModel, SettingsModel settings) {
-    final isLandscape = MediaQuery.of(context).size.width >
-        MediaQuery.of(context).size.height;
-    return Column(
-      children: [
-        Expanded(
-          child: Row(
-            children: [
-              ActivityBar(selected: _activeBar, onSelect: _onActivityBarSelect,
-                  settingsBadge: context.watch<UpdateModel>().hasSoftBadge),
-              Expanded(
-                child: Stack(
-                  children: [
-                    Column(
-                      children: [
-                        EditorTabBar(model: filesModel),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              Expanded(child: _buildEditor(settings)),
-                              if (_terminalVisible)
-                                SizedBox(
-                                  height: _terminalHeight,
-                                  child: TerminalPanel(
-                                    onClose: _toggleTerminal,
-                                    onHeightDrag: (dy) => setState(() {
-                                      _terminalHeight =
-                                          (_terminalHeight - dy).clamp(140.0, 560.0);
-                                    }),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (_sidebarVisible)
-                      Positioned(
-                        left: 0, top: 0, bottom: 0,
-                        child: Row(
-                          children: [
-                            Sidebar(
-                              activePanel: _activeBar.name,
-                              filesModel: filesModel,
-                              onFileOpen: _openFile,
-                            ),
-                            GestureDetector(
-                              onTap: () => setState(() => _sidebarVisible = false),
-                              child: Container(
-                                width: isLandscape ? 40 : 0,
-                                color: Colors.transparent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    Positioned(
-                      right: 12, bottom: 12,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          FloatingActionButton.small(
-                            heroTag: 'tablet-find',
-                            backgroundColor: VscodeTheme.bgInput,
-                            foregroundColor: VscodeTheme.fg,
-                            tooltip: 'Поиск',
-                            onPressed: _showFindSheet,
-                            child: const Icon(Icons.search, size: 18),
-                          ),
-                          const SizedBox(height: 8),
-                          FloatingActionButton.small(
-                            heroTag: 'tablet-cmd',
-                            backgroundColor: VscodeTheme.bgInput,
-                            foregroundColor: VscodeTheme.accent,
-                            tooltip: LanguageService.of(context).tr('editor.plugin_commands'),
-                            onPressed: () => showPluginCommandPalette(context),
-                            child: const Icon(Icons.bolt_outlined, size: 18),
-                          ),
-                          const SizedBox(height: 8),
-                          FloatingActionButton.small(
-                            heroTag: 'tablet-term',
-                            backgroundColor: VscodeTheme.bgInput,
-                            foregroundColor: VscodeTheme.accent,
-                            tooltip: LanguageService.of(context).tr('editor.toggle_terminal'),
-                            onPressed: _toggleTerminal,
-                            child: const Icon(Icons.terminal, size: 18),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+  Widget _workspace(OpenFilesModel files, SettingsModel settings, bool tablet) {
+    return LayoutBuilder(builder: (context, box) {
+      final short = box.maxHeight < 320;
+      final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+      final maxTerminal = (box.maxHeight - 240).clamp(0.0, 560.0);
+      final dock = tablet && maxTerminal >= 200;
+      return Column(children: [
+        if (box.maxHeight >= 168) EditorTabBar(model: files),
+        Expanded(child: widget.editorBuilder?.call(context) ?? _buildEditor(settings)),
+        if (box.maxHeight >= 96) _buildQuickActionBar(tablet, dock),
+        if (keyboard && !short) _buildQuickSymbolBar(),
+        if (!short && !keyboard)
+          VscodeStatusBar(
+            fileName: files.active?.name ?? '',
+            language: _currentLang,
+            line: _line,
+            col: _col,
+            onLangTap: _pickLanguage,
+            engineLabel: settings.editorEngine == 'codemirror' ? 'CM6' : 'Monaco',
           ),
-        ),
-        VscodeStatusBar(
-          fileName: filesModel.active?.name ?? '',
-          language: _currentLang,
-          line: _line,
-          col: _col,
-          onLangTap: _pickLanguage,
-          engineLabel: settings.editorEngine == 'codemirror' ? 'CM6' : 'Monaco',
-        ),
-      ],
-    );
+        if (_terminalVisible && dock)
+          SizedBox(
+            height: _terminalHeight.clamp(200.0, maxTerminal).toDouble(),
+            child: TerminalPanel(
+              onClose: _toggleTerminal,
+              onHeightDrag: (dy) => setState(() {
+                _terminalHeight = (_terminalHeight.clamp(200.0, maxTerminal) - dy)
+                    .clamp(200.0, maxTerminal).toDouble();
+              }),
+            ),
+          ),
+      ]);
+    });
   }
 
   Future<void> _insertToEditor(String text) async {
@@ -370,7 +323,13 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     if (picked == null || picked == _currentLang) return;
     setState(() => _currentLang = picked);
+    final file = context.read<OpenFilesModel>().active;
     await _editorBridge?.setLanguage(picked);
+    if (file != null && _loadedUri == file.uri) {
+      await PluginRuntime.instance.notifyActiveFile(
+        name: file.name, path: file.uri, language: picked,
+      );
+    }
   }
 
   Future<void> _showFindSheet() async {
@@ -387,7 +346,7 @@ class _EditorScreenState extends State<EditorScreen> {
       builder: (ctx) {
         return StatefulBuilder(builder: (ctx, setModalState) {
           final bottom = MediaQuery.of(ctx).viewInsets.bottom;
-          return Padding(
+          return SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(16, 16, 16, bottom + 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -475,32 +434,34 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _buildQuickActionBar() {
+  Widget _buildQuickActionBar(bool tablet, bool dock) {
+    final lang = LanguageService.of(context);
     Widget btn(IconData icon, String tip, VoidCallback onTap) {
       return IconButton(
         icon: Icon(icon, size: 18, color: VscodeTheme.fgMuted),
         tooltip: tip,
-        visualDensity: VisualDensity.compact,
+        visualDensity: VisualDensity.standard,
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 34),
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
         onPressed: onTap,
       );
     }
     return Container(
-      height: 36,
+      height: 48,
       decoration: const BoxDecoration(
         color: VscodeTheme.bgSidebar,
         border: Border(top: BorderSide(color: VscodeTheme.border)),
       ),
-      child: Row(
-        children: [
-          btn(Icons.undo, 'Отменить', () => _editorBridge?.undo()),
-          btn(Icons.redo, 'Повторить', () => _editorBridge?.redo()),
-          btn(Icons.search, 'Поиск', _showFindSheet),
-          btn(Icons.save_outlined, 'Сохранить', _saveActive),
-          const Spacer(),
-          btn(Icons.bolt_outlined, 'Команды плагинов', () => showPluginCommandPalette(context)),
-        ],
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          btn(Icons.undo, lang.tr('editor.undo'), () => _editorBridge?.undo()),
+          btn(Icons.redo, lang.tr('editor.redo'), () => _editorBridge?.redo()),
+          btn(Icons.search, lang.tr('nav.search'), _showFindSheet),
+          btn(Icons.save_outlined, lang.tr('editor.save'), _saveActive),
+          btn(Icons.bolt_outlined, lang.tr('editor.plugin_commands'), () => showPluginCommandPalette(context)),
+          if (tablet) btn(Icons.terminal, lang.tr('nav.terminal'), dock ? _toggleTerminal : _openTerminalSheet),
+        ]),
       ),
     );
   }
@@ -525,7 +486,7 @@ class _EditorScreenState extends State<EditorScreen> {
               borderRadius: BorderRadius.circular(4),
               onTap: () {
                 if (k == 'Tab') {
-                  _insertToEditor('  ');
+                  _insertToEditor(' ' * context.read<SettingsModel>().tabSize);
                 } else {
                   _insertToEditor(k);
                 }
@@ -546,84 +507,22 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _buildPhoneLayout(OpenFilesModel filesModel, SettingsModel settings) {
-    return Column(
-      children: [
-        EditorTabBar(model: filesModel),
-        Expanded(
-          child: Stack(
-            children: [
-              _buildEditor(settings),
-              Positioned(
-                right: 12, bottom: 72,
-                child: FloatingActionButton.small(
-                  heroTag: 'phone-find',
-                  backgroundColor: VscodeTheme.bgInput,
-                  foregroundColor: VscodeTheme.fg,
-                  tooltip: 'Поиск',
-                  onPressed: _showFindSheet,
-                  child: const Icon(Icons.search, size: 16),
-                ),
-              ),
-              Positioned(
-                right: 12, bottom: 24,
-                child: FloatingActionButton.small(
-                  heroTag: 'phone-cmd',
-                  backgroundColor: VscodeTheme.bgInput,
-                  foregroundColor: VscodeTheme.accent,
-                  tooltip: LanguageService.of(context).tr('editor.plugin_commands'),
-                  onPressed: () => showPluginCommandPalette(context),
-                  child: const Icon(Icons.bolt_outlined, size: 16),
-                ),
-              ),
-              Positioned(
-                left: 0, right: 0, bottom: 0,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onVerticalDragUpdate: (d) {
-                    if ((d.primaryDelta ?? 0) < -8 && !_terminalVisible) {
-                      _openTerminalSheet();
-                    }
-                  },
-                  child: Container(
-                    height: 14,
-                    alignment: Alignment.center,
-                    child: Container(
-                      width: 36, height: 3,
-                      decoration: BoxDecoration(
-                        color: VscodeTheme.fgMuted.withOpacity(0.5),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        _buildQuickActionBar(),
-        _buildQuickSymbolBar(),
-        VscodeStatusBar(
-          fileName: filesModel.active?.name ?? '',
-          language: _currentLang,
-          line: _line,
-          col: _col,
-          onLangTap: _pickLanguage,
-          engineLabel: settings.editorEngine == 'codemirror' ? 'CM6' : 'Monaco',
-        ),
-      ],
-    );
-  }
-
   Widget _buildPhoneNav() {
     final lang = LanguageService.of(context);
     final hasUpdateBadge = context.watch<UpdateModel>().hasSoftBadge;
+    final labels = MediaQuery.sizeOf(context).width >=
+        400 * MediaQuery.textScalerOf(context).scale(12) / 12;
     return BottomNavigationBar(
+      showSelectedLabels: labels,
+      showUnselectedLabels: labels,
+      selectedFontSize: 11,
+      unselectedFontSize: 11,
       backgroundColor: VscodeTheme.bgSidebar,
-      selectedItemColor: VscodeTheme.accent,
+      elevation: 0,
+      selectedItemColor: VscodeTheme.fgVariable,
       unselectedItemColor: VscodeTheme.fgMuted,
       type: BottomNavigationBarType.fixed,
-      currentIndex: 0,
+      currentIndex: _activeBar == ActivityBarItem.search ? 1 : 0,
       onTap: (i) {
         switch (i) {
           case 0:
@@ -727,6 +626,7 @@ class _EditorScreenState extends State<EditorScreen> {
           // inappwebview РєР»Р°РІРёР°С‚СѓСЂР° РїРµСЂРµСЃС‚Р°С‘С‚ РѕС‚РєСЂС‹РІР°С‚СЊСЃСЏ РїРѕ С‚Р°РїСѓ.
         ),
         onWebViewCreated: (ctrl) {
+          _editorReady = false;
           _webCtrl = ctrl;
           _editorBridge = EditorBridge(ctrl, () => _currentLang);
           _registerHandlers(ctrl, settings);

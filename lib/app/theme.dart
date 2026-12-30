@@ -16,7 +16,7 @@ class VscodeTheme {
   static const border = Color(0xFF3C3C3C);
   static const borderActive = Color(0xFF007ACC);
   static const fg = Color(0xFFD4D4D4);
-  static const fgMuted = Color(0xFF858585);
+  static const fgMuted = Color(0xFFA3A8B1);
   static const fgLabel = Color(0xFFBBBBBB);
   static const fgKeyword = Color(0xFF569CD6);
   static const fgString = Color(0xFFCE9178);
@@ -26,9 +26,9 @@ class VscodeTheme {
   static const red = Color(0xFFF48771);
   static const green = Color(0xFF4EC9B0);
   static const yellow = Color(0xFFDCDCAA);
-  static const statusBg = Color(0xFF007ACC);
+  static const statusBg = Color(0xFF252526);
   static const statusFg = Colors.white;
-  static const activityBg = Color(0xFF333333);
+  static const activityBg = Color(0xFF202124);
 
   static ThemeData dark() {
     return ThemeData(
@@ -88,7 +88,7 @@ class VscodeTheme {
 class AppTheme {
   static const _lightBg = Color(0xFFFFFFFF);
   static const _lightSidebar = Color(0xFFF3F3F3);
-  static const _lightFg = Color(0xFF333333);
+  static const _lightFg = Color(0xFF202124);
   static const _lightFgMuted = Color(0xFF6E6E6E);
   static const _lightBorder = Color(0xFFE5E5E5);
 

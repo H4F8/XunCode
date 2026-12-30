@@ -35,7 +35,7 @@ class _FileTreeWidgetState extends State<FileTreeWidget> {
   }
 
   Widget _buildNode(FileNode node, int depth) {
-    final indent = 8.0 + depth * 14.0;
+    final indent = (12.0 + depth * 14).clamp(12.0, 120.0);
     final isSelected = _selected == node.path;
 
     if (node.isDir) {
@@ -54,7 +54,7 @@ class _FileTreeWidgetState extends State<FileTreeWidget> {
               child: Container(
                 width: double.infinity,
                 color: isSelected ? VscodeTheme.bgSelection : Colors.transparent,
-                padding: EdgeInsets.only(left: indent, top: 4, bottom: 4, right: 8),
+                padding: EdgeInsets.only(left: indent, top: 12, bottom: 12, right: 8),
                 child: Row(
                   children: [
                     Icon(
@@ -64,9 +64,9 @@ class _FileTreeWidgetState extends State<FileTreeWidget> {
                     const SizedBox(width: 3),
                     Icon(
                       isOpen ? Icons.folder_open : Icons.folder,
-                      size: 14, color: const Color(0xFFDCB67A),
+                      size: 18, color: const Color(0xFFDCB67A),
                     ),
-                    const SizedBox(width: 5),
+                    const SizedBox(width: 9),
                     Expanded(
                       child: Text(node.name,
                         style: const TextStyle(fontSize: 13, color: VscodeTheme.fg),
@@ -93,11 +93,11 @@ class _FileTreeWidgetState extends State<FileTreeWidget> {
         child: Container(
           width: double.infinity,
           color: isSelected ? VscodeTheme.bgSelection : Colors.transparent,
-          padding: EdgeInsets.only(left: indent + 16, top: 4, bottom: 4, right: 8),
+          padding: EdgeInsets.only(left: indent + 16, top: 12, bottom: 12, right: 8),
           child: Row(
             children: [
-              Icon(_fileIcon(node.name), size: 13, color: _fileIconColor(node.name)),
-              const SizedBox(width: 5),
+              Icon(_fileIcon(node.name), size: 18, color: _fileIconColor(node.name)),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(node.name,
                   style: const TextStyle(fontSize: 13, color: VscodeTheme.fg),

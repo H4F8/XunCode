@@ -261,7 +261,7 @@ class FileService {
       });
       final out = <FileNode>[];
       for (final e in entries) {
-        final name = e.path.split('/').last;
+        final name = e.path.split(Platform.pathSeparator).last;
         if (name.startsWith('.')) continue;
         if (e is Directory) {
           out.add(FileNode(
@@ -291,7 +291,7 @@ class FileService {
           return a.path.split('/').last.compareTo(b.path.split('/').last);
         });
       return entries.map((e) {
-        final name = e.path.split('/').last;
+        final name = e.path.split(Platform.pathSeparator).last;
         if (name.startsWith('.')) return null;
         if (e is Directory) {
           return FileNode(name: name, path: e.path, isDir: true, children: buildTreeSync(e.path));

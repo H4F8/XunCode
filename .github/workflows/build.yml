@@ -70,8 +70,8 @@ jobs:
           key: gradle-${{ hashFiles('android/**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: gradle-
 
-      - name: Install npm deps and bundle Monaco Editor
-        run: npm install && npm run build:monaco
+      - name: Install npm deps and bundle both editors
+        run: npm install && npm run build:editors
 
       - name: Verify proot binary exists
         run: |
@@ -100,7 +100,9 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Run unit tests
-        run: flutter test
+        run: |
+          node --test test/acode.test.cjs
+          flutter test
 
       - name: Build debug APK
         run: |

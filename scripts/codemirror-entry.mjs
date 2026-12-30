@@ -1,0 +1,20 @@
+// Share one CodeMirror state and view instance across all extensions.
+export * as view from '@codemirror/view';
+export * as state from '@codemirror/state';
+export * as commands from '@codemirror/commands';
+export * as language from '@codemirror/language';
+export * as autocomplete from '@codemirror/autocomplete';
+export * as langJs from '@codemirror/lang-javascript';
+export * as langJson from '@codemirror/lang-json';
+export * as langHtml from '@codemirror/lang-html';
+export * as langCss from '@codemirror/lang-css';
+export * as langPython from '@codemirror/lang-python';
+export * as langXml from '@codemirror/lang-xml';
+export * as langMarkdown from '@codemirror/lang-markdown';
+export * as langYaml from '@codemirror/lang-yaml';
+export * as langJava from '@codemirror/lang-java';
+export * as langCpp from '@codemirror/lang-cpp';
+export * as langPhp from '@codemirror/lang-php';
+export * as langRust from '@codemirror/lang-rust';
+export * as langSql from '@codemirror/lang-sql';
+export * as oneDark from '@codemirror/theme-one-dark';

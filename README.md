@@ -5,6 +5,40 @@
 
 > **Open-source code editor for Android.** Built with Flutter and the CodeMirror 6 / Monaco Editor engines. Free to use, modify, and contribute. Licensed under [Apache-2.0](LICENSE).
 
+## Screenshots
+
+<p align="center">
+  <a href="docs/screenshots/phone.png"><img src="docs/screenshots/phone.png" width="22%" alt="XunCode on a phone with recent files, projects and bottom navigation"></a>
+  &nbsp;
+  <a href="docs/screenshots/tablet.png"><img src="docs/screenshots/tablet.png" width="71%" alt="XunCode on a tablet with recent files beside an expanded project tree"></a>
+</p>
+
+The home screen stacks recent files and projects on phones. Wider windows show both lists side by side. These Flutter previews use sample projects. Select either image for the full resolution.
+
+### Editor, terminal and plugins
+
+<p align="center">
+  <a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" width="31%" alt="Editing habits.js in CodeMirror with three open tabs"></a>
+  <a href="docs/screenshots/terminal.png"><img src="docs/screenshots/terminal.png" width="31%" alt="Running the JavaScript example in the terminal panel"></a>
+  <a href="docs/screenshots/plugins.png"><img src="docs/screenshots/plugins.png" width="31%" alt="Plugin marketplace with a sample catalog"></a>
+</p>
+
+### Files and workspace search
+
+![Tablet editor with the Orchid project open in the file explorer](docs/screenshots/explorer.png)
+
+![Workspace search results for habit beside the JavaScript source](docs/screenshots/search.png)
+
+### Settings, languages and proxy
+
+<p align="center">
+  <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" width="31%" alt="Editor appearance and code completion settings"></a>
+  <a href="docs/screenshots/languages.png"><img src="docs/screenshots/languages.png" width="31%" alt="Built-in language installers"></a>
+  <a href="docs/screenshots/proxy.png"><img src="docs/screenshots/proxy.png" width="31%" alt="Network proxy configuration"></a>
+</p>
+
+*These desktop-rendered previews combine Flutter screens with CodeMirror and xterm.js. The project, shell session and marketplace catalog use demonstration data.*
+
 ## Overview
 
 XunCode is a native Android code editor that brings a desktop-like editing experience to mobile devices. It combines the Monaco Editor (the same engine powering Visual Studio Code) with a plugin ecosystem, an embedded terminal backed by a native Rust engine, and deep customization options.
@@ -29,6 +63,7 @@ XunCode is a native Android code editor that brings a desktop-like editing exper
 - **Git repository sync** — *Settings → Sync → Git repository sync*: bind a project folder to a GitHub repository and compare / download / upload changes. Uses the GitHub REST Git Data API (blobs, trees, commits, refs) with the secure GitHub token — no bundled libgit2.
 
 ### Plugins
+- **Acode compatibility** — [Supported APIs and limitations](docs/ACODE_COMPAT.md) cover command registration, file operations and editor events.
 - **GitHub-based plugins** — install any public repository that contains `plugin.json` + `main.js`.
 - **Sandboxed execution** — plugins run inside an isolated `HeadlessInAppWebView` with a permission model.
 - **Plugin API** — JavaScript API covering editor access, file system, HTTP requests, terminal/process execution, settings, storage, workspace search, and UI prompts.
@@ -83,8 +118,8 @@ cd XunCode
 # If the repository was cloned without --recursive:
 # git submodule update --init --recursive
 
-# Bundle Monaco Editor assets
-npm install && npm run build:monaco
+# Bundle CodeMirror 6 and Monaco Editor assets
+npm install && npm run build:editors
 
 # (Optional) Bundle Alpine rootfs into the APK
 # Skip this to let the app download rootfs on first launch.

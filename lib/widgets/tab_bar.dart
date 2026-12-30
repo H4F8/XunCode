@@ -11,7 +11,7 @@ class EditorTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (model.files.isEmpty) return const SizedBox.shrink();
     return Container(
-      height: 35,
+      height: 44,
       color: VscodeTheme.bgTab,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
@@ -23,7 +23,7 @@ class EditorTabBar extends StatelessWidget {
             onTap: () => model.setActive(i),
             child: Container(
               constraints: const BoxConstraints(maxWidth: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
                 color: isActive ? VscodeTheme.bgTabActive : VscodeTheme.bgTab,
                 border: Border(
@@ -61,8 +61,8 @@ class EditorTabBar extends StatelessWidget {
                     onTap: () => model.close(i),
                     borderRadius: BorderRadius.circular(3),
                     child: const Padding(
-                      padding: EdgeInsets.all(2),
-                      child: Icon(Icons.close, size: 14, color: VscodeTheme.fgMuted),
+                      padding: EdgeInsets.all(10),
+                      child: Icon(Icons.close, size: 16, color: VscodeTheme.fgMuted),
                     ),
                   ),
                 ],

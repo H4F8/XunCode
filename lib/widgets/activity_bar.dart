@@ -22,13 +22,13 @@ class ActivityBar extends StatelessWidget {
     return Container(
       width: 48,
       color: VscodeTheme.activityBg,
-      child: Column(
+      child: ListView(
         children: [
           const SizedBox(height: 8),
           _item(ActivityBarItem.explorer, Icons.folder_outlined, lang.tr('activity.explorer')),
           _item(ActivityBarItem.search, Icons.search, lang.tr('activity.search')),
           _item(ActivityBarItem.extensions, Icons.extension_outlined, lang.tr('activity.extensions')),
-          const Spacer(),
+
           _item(ActivityBarItem.settings, Icons.settings_outlined, lang.tr('activity.settings'),
               badge: settingsBadge),
           const SizedBox(height: 8),

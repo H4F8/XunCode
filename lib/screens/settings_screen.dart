@@ -217,7 +217,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             (v) => s.set('fontFamily', v!)),
 
           _section(lang.tr('settings.section.editor')),
-          _dropdown(context, 'Движок редактора',
+          _dropdown(context, lang.tr('editor.engine'),
             _editorEngineLabel(s.editorEngine),
             _editorEngines.keys.toList(),
             (v) => s.set('editor.engine', _editorEngines[v] ?? 'codemirror')),

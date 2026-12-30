@@ -11,6 +11,7 @@ class PluginRuntime {
 
   final Map<String, PluginSandbox> _active = {};
   EditorBridge? _editor;
+  ({String name, String path, String language})? _activeFile;
   void Function(String message, {bool isError})? _uiNotifier;
   Future<void> Function(String path)? _openFile;
   Future<String?> Function(String? title, String? placeholder, String? value)? _showInputBox;
@@ -18,6 +19,9 @@ class PluginRuntime {
 
   void attachEditor(EditorBridge bridge) {
     _editor = bridge;
+    for (final sandbox in _active.values) {
+      sandbox.editor = bridge;
+    }
   }
 
   void attachUi(void Function(String message, {bool isError}) notifier) {
@@ -38,6 +42,7 @@ class PluginRuntime {
 
   void detachUi() {
     _editor = null;
+    _activeFile = null;
     _uiNotifier = null;
     _openFile = null;
     _showInputBox = null;
@@ -93,8 +98,16 @@ class PluginRuntime {
         onShowQuickPick: _showQuickPick,
       );
       try {
-        await sandbox.load();
+        final initial = _activeFile;
+        await sandbox.load(initialFile: initial == null ? null : {
+          'name': initial.name, 'path': initial.path, 'language': initial.language,
+        });
+        if (_editor != null) sandbox.editor = _editor!;
         _active[p.id] = sandbox;
+        final file = _activeFile;
+        if (file != null) {
+          await sandbox.notifyActiveFile(name: file.name, path: file.path, language: file.language);
+        }
       } catch (e) {
         _uiNotifier?.call('Plugin "${p.name}" failed to load: $e', isError: true);
         await sandbox.dispose();
@@ -138,7 +151,8 @@ class PluginRuntime {
   }
 
   Future<void> notifyActiveFile({required String name, required String path, required String language}) async {
-    for (final s in _active.values) {
+    _activeFile = (name: name, path: path, language: language);
+    for (final s in _active.values.toList()) {
       try {
         await s.notifyActiveFile(name: name, path: path, language: language);
       } catch (_) {}

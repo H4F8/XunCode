@@ -41,6 +41,7 @@ class OpenFilesModel extends ChangeNotifier {
 
   void close(int index) {
     files.removeAt(index);
+    if (index < activeIndex) activeIndex--;
     if (activeIndex >= files.length) activeIndex = files.length - 1;
     notifyListeners();
   }

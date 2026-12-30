@@ -244,14 +244,16 @@ class _SidebarState extends State<Sidebar> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 240,
+    return Material(
       color: VscodeTheme.bgSidebar,
-      child: Column(
-        children: [
-          _buildHeader(),
-          Expanded(child: _buildContent()),
-        ],
+      child: SizedBox(
+        width: 240,
+        child: Column(
+          children: [
+            _buildHeader(),
+            Expanded(child: _buildContent()),
+          ],
+        ),
       ),
     );
   }

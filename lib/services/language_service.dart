@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:provider/provider.dart';
 import 'package:flutter/widgets.dart';
@@ -86,7 +85,7 @@ class LanguageService extends ChangeNotifier {
     final dir = Directory(FileService.languagesDir);
     if (!await dir.exists()) await dir.create(recursive: true);
 
-    const bundleVersion = '10';
+    const bundleVersion = '11';
     final marker = _settings.bundleVersion;
     final allBuiltinPresent = await _bundledLanguagesPresent(dir);
     if (marker == bundleVersion && allBuiltinPresent) return;

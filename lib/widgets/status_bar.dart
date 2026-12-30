@@ -23,57 +23,59 @@ class VscodeStatusBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lang = LanguageService.of(context);
-    return Container(
-      height: 22,
-      color: VscodeTheme.statusBg,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        children: [
-          Flexible(
-            child: _item(
-                fileName.isEmpty ? lang.tr('app.no_file_open') : fileName,
-                () {},
-                ellipsis: true),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final unit = MediaQuery.textScalerOf(context).scale(11);
+        final wide = box.maxWidth >= unit * 52;
+        return Material(
+          color: VscodeTheme.statusBg,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                if (wide)
+                  Expanded(
+                    flex: 3,
+                    child: _label(
+                      fileName.isEmpty ? lang.tr('app.no_file_open') : fileName,
+                    ),
+                  ),
+                Expanded(
+                  flex: 3,
+                  child: _label(
+                    lang.tr(
+                      'status.line_col',
+                      params: {'line': line, 'col': col},
+                    ),
+                  ),
+                ),
+                Flexible(
+                  flex: 2,
+                  child: InkWell(
+                    onTap: onLangTap,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      child: _label(language, color: VscodeTheme.fgVariable),
+                    ),
+                  ),
+                ),
+                if (wide && engineLabel != null) _label(engineLabel!),
+                if (wide) _label(lang.tr('status.encoding')),
+              ],
+            ),
           ),
-          const Spacer(),
-          _item(
-              lang.tr('status.line_col', params: {'line': line, 'col': col}),
-              () {}),
-          const SizedBox(width: 8),
-          _item(language, onLangTap),
-          if (engineLabel != null && engineLabel!.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            _item(engineLabel!, () {}),
-          ],
-          const SizedBox(width: 8),
-          _item(lang.tr('status.encoding'), () {}),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _item(String label, VoidCallback onTap,
-      {IconData? icon, Color? iconColor, bool ellipsis = false}) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 12, color: iconColor ?? Colors.white),
-              const SizedBox(width: 3),
-            ],
-            ellipsis
-                ? Flexible(child: Text(label,
-                    style: const TextStyle(color: Colors.white, fontSize: 11),
-                    overflow: TextOverflow.ellipsis))
-                : Text(label,
-                    style: const TextStyle(color: Colors.white, fontSize: 11)),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _label(String text, {Color color = VscodeTheme.fgLabel}) => Padding(
+    padding: const EdgeInsets.only(right: 10),
+    child: Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: color, fontSize: 11),
+    ),
+  );
 }

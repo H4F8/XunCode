@@ -16,6 +16,7 @@
 <body>
 <div id="editor"></div>
 <div id="err"></div>
+<script src="codemirror.bundle.js"></script>
 <script type="module">
 const errBox = document.getElementById('err');
 function showErr(e) {
@@ -29,31 +30,16 @@ function showErr(e) {
   } catch (_) {}
 }
 try {
-  const cm = await import('./cm6/codemirror.js');
-  const view = await import('./cm6/view.js');
-  const state = await import('./cm6/state.js');
-  const commands = await import('./cm6/commands.js');
-  const language = await import('./cm6/language.js');
-  const autocomplete = await import('./cm6/autocomplete.js');
-  const langJs = await import('./cm6/lang-javascript.js');
-  const langJson = await import('./cm6/lang-json.js');
-  const langHtml = await import('./cm6/lang-html.js');
-  const langCss = await import('./cm6/lang-css.js');
-  const langPython = await import('./cm6/lang-python.js');
-  const langXml = await import('./cm6/lang-xml.js');
-  const langMarkdown = await import('./cm6/lang-markdown.js');
-  const langYaml = await import('./cm6/lang-yaml.js');
-  const langJava = await import('./cm6/lang-java.js');
-  const langCpp = await import('./cm6/lang-cpp.js');
-  const langPhp = await import('./cm6/lang-php.js');
-  const langRust = await import('./cm6/lang-rust.js');
-  const langSql = await import('./cm6/lang-sql.js');
-  const oneDark = await import('./cm6/theme-one-dark.js');
+  const {
+    view, state, commands, language, autocomplete, langJs, langJson,
+    langHtml, langCss, langPython, langXml, langMarkdown, langYaml,
+    langJava, langCpp, langPhp, langRust, langSql, oneDark
+  } = window.XunCodeCM;
 
-  const { EditorView, keymap, lineNumbers, highlightActiveLineGutter, highlightActiveLine, highlightSpecialChars, drawSelection, foldGutter } = view;
+  const { EditorView, keymap, lineNumbers, highlightActiveLineGutter, highlightActiveLine, highlightSpecialChars, drawSelection } = view;
   const { EditorState, Compartment } = state;
   const { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo } = commands;
-  const { syntaxHighlighting, defaultHighlightStyle, indentUnit, bracketMatching, indentOnInput } = language;
+  const { syntaxHighlighting, defaultHighlightStyle, indentUnit, bracketMatching, indentOnInput, foldGutter } = language;
   const { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } = autocomplete;
 
   const langComp = new Compartment();
