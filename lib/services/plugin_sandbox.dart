@@ -1306,7 +1306,21 @@ class PluginSandbox {
             };
             return map[name] || null;
           },
-          setPluginInit(id, initFn) { __acodePluginInits[id] = initFn; },
+          setPluginInit(id, initFn, settings) {
+            __acodePluginInits[id] = initFn;
+            if (settings) {
+              try {
+                const cmdId = 'acode.settings.' + String(id || 'plugin');
+                commandsApi.register(cmdId, async () => {
+                  try {
+                    if (typeof settings.show === 'function') return await settings.show();
+                    if (typeof settings.open === 'function') return await settings.open();
+                    if (typeof settings === 'function') return await settings();
+                  } catch (e) { console.error('acode settings open failed', e); }
+                });
+              } catch (_) {}
+            }
+          },
           setPluginUnmount(id, unmountFn) { __acodePluginUnmounts[id] = unmountFn; },
           exec: async (cmd, ...args) => acodeCommands.execute(cmd, ...args),
         };
