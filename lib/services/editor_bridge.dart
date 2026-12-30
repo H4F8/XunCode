@@ -155,6 +155,15 @@ class EditorBridge {
     await _ctrl.evaluateJavascript(source: "window.runCommand ? window.runCommand('redo') : (window.editor && window.editor.trigger('keyboard','redo',null))");
   }
 
+  Future<void> goToLine(int line, [int column = 1]) async {
+    await _ctrl.evaluateJavascript(source: '''
+      (function(){
+        if (window.goToLine) { window.goToLine($line,$column); return; }
+        if (window.editor && window.editor.setPosition) { window.editor.setPosition({lineNumber:$line,column:$column}); window.editor.focus && window.editor.focus(); }
+      })()
+    ''');
+  }
+
   void dispose() {
     // Контроллер WebView освобождается внешне (EditorScreen.dispose).
   }

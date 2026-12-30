@@ -347,6 +347,7 @@ class _EditorScreenState extends State<EditorScreen> {
   Future<void> _showFindSheet() async {
     final findCtrl = TextEditingController();
     final replaceCtrl = TextEditingController();
+    final lineCtrl = TextEditingController();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -383,6 +384,27 @@ class _EditorScreenState extends State<EditorScreen> {
                     final n = await _editorBridge?.replaceAll(findCtrl.text, replaceCtrl.text) ?? 0;
                     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('\u0417\u0430\u043c\u0435\u043d\u0435\u043d\u043e: $n')));
                   }, child: const Text('\u0417\u0430\u043c\u0435\u043d\u0438\u0442\u044c \u0432\u0441\u0451')),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: lineCtrl,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(color: VscodeTheme.fg, fontSize: 13),
+                      decoration: const InputDecoration(hintText: '\u0421\u0442\u0440\u043e\u043a\u0430'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: () async {
+                      final line = int.tryParse(lineCtrl.text.trim());
+                      if (line != null) await _editorBridge?.goToLine(line);
+                    },
+                    child: const Text('\u041f\u0435\u0440\u0435\u0439\u0442\u0438'),
+                  ),
                 ],
               ),
             ],

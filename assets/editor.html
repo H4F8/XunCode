@@ -431,6 +431,15 @@ require(['vs/editor/editor.main'], function() {
       _toast(selection || 'No selection', false);
     }
   };
+  window.goToLine = function(line, column) {
+    const ln = Math.max(1, Number(line) || 1);
+    const col = Math.max(1, Number(column) || 1);
+    if (window.editor && window.editor.setPosition) {
+      window.editor.setPosition({ lineNumber: ln, column: col });
+      window.editor.revealLineInCenter && window.editor.revealLineInCenter(ln);
+      window.editor.focus && window.editor.focus();
+    }
+  };
 
   window.findNext = function(query, options) {
     if (!query) return false;

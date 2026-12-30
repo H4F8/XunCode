@@ -334,6 +334,14 @@ try {
     if (cmd === 'undo') { undo(editorView); return; }
     if (cmd === 'redo') { redo(editorView); return; }
   };
+  window.goToLine = function(line, column) {
+    const ln = Math.max(1, Math.min(Number(line)||1, editorView.state.doc.lines));
+    const l = editorView.state.doc.line(ln);
+    const col = Math.max(1, Number(column)||1);
+    const offset = Math.min(l.to, l.from + col - 1);
+    editorView.dispatch({ selection: { anchor: offset }, scrollIntoView: true });
+    editorView.focus();
+  };
   window.getWorkspaceSymbols = function() { return []; };
 
   function _findMatches(query, options) {
