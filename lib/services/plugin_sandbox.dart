@@ -1295,6 +1295,8 @@ class PluginSandbox {
         };
 
         window.acode = {
+          addIcon() {},
+          setLoadingMessage() {},
           define(name, obj) { __acodeModules[name] = obj; return obj; },
           require(name) {
             if (__acodeModules[name]) return __acodeModules[name];
@@ -1343,6 +1345,7 @@ class PluginSandbox {
           exec: async (cmd, ...args) => acodeCommands.execute(cmd, ...args),
         };
         window.editorManager = acodeEditorManager;
+        window.Acode = window.acode;
 
         window.__xuncode_setActiveFile = function(meta) {
           meta = meta || {};
