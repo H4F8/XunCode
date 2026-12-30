@@ -1315,8 +1315,38 @@ class PluginSandbox {
               loader: { create(){ return { show(){}, hide(){}, destroy(){} }; }, show(){}, hide(){} },
               editorManager: acodeEditorManager,
               commands: acodeCommands,
-              contextMenu: { add() { return () => {}; }, remove() {} },
-              sideButton: function(){ return { show(){}, hide(){}, remove(){} }; },
+              contextMenu: {
+                add(name, items) {
+                  try {
+                    const arr = Array.isArray(items) ? items : [];
+                    arr.forEach((it, i) => {
+                      if (!it) return;
+                      const id = String(it.id || it.name || ('ctx.' + name + '.' + i));
+                      const title = String(it.text || it.name || id);
+                      const fn = typeof it.onclick === 'function' ? it.onclick : (typeof it.action === 'function' ? it.action : null);
+                      if (fn) commandsApi.register('context.' + id, async (...args) => fn(...args));
+                      // also register a visible command name
+                      if (fn) commandsApi.register(title, async (...args) => fn(...args));
+                    });
+                  } catch (_) {}
+                  return () => {};
+                },
+                remove() {}
+              },
+              sideButton: function(opts){
+                opts = opts || {};
+                const text = String(opts.text || opts.name || 'Plugin');
+                const id = 'side.' + text.toLowerCase().replace(/[^a-z0-9]+/g,'_');
+                let onclick = typeof opts.onclick === 'function' ? opts.onclick : null;
+                const api = {
+                  show(){ if (onclick) { try { commandsApi.register(id, async (...args)=>onclick(...args)); commandsApi.register(text, async (...args)=>onclick(...args)); } catch(_){} } },
+                  hide(){ try { commandsApi.unregister(id); commandsApi.unregister(text); } catch(_){} },
+                  remove(){ try { commandsApi.unregister(id); commandsApi.unregister(text); } catch(_){} },
+                  onClick(fn){ onclick = typeof fn === 'function' ? fn : onclick; this.show(); }
+                };
+                if (onclick) api.show();
+                return api;
+              },
               fileList: [],
               actionStack: { push() {}, pop() {}, remove() {} },
               url: { open: (u) => window.open(String(u||''), '_blank') },
