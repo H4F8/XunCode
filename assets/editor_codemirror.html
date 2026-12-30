@@ -20,7 +20,7 @@
 const errBox = document.getElementById('err');
 function showErr(e) {
   errBox.style.display = 'block';
-  errBox.textContent = 'CodeMirror 6 failed to load.\n' + (e && (e.stack || e.message || String(e)));
+  errBox.textContent = 'CodeMirror 6 (beta) \u043d\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043b\u0441\u044f.\n\u041d\u0443\u0436\u0435\u043d \u0438\u043d\u0442\u0435\u0440\u043d\u0435\u0442 \u0434\u043b\u044f \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0438 \u0434\u0432\u0438\u0436\u043a\u0430 (CDN).\n\u041f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u0434\u0432\u0438\u0436\u043e\u043a \u043d\u0430 Monaco \u0432 \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u0445 \u2192 \u0420\u0435\u0434\u0430\u043a\u0442\u043e\u0440.\n\n\n' + (e && (e.stack || e.message || String(e)));
   console.error(e);
 }
 try {
