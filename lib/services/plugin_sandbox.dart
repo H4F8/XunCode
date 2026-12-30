@@ -1209,7 +1209,32 @@ class PluginSandbox {
           libs: { require: __loadLib },
           plugins: { require: __loadLib },
         };
-        window.vscode = window.xuncode; // обратная совместимость старых плагинов
+        window.vscode = window.xuncode;
+
+        // Acode compatibility layer (minimal)
+        const __acodeModules = {};
+        const __acodePluginInits = {};
+        const __acodePluginUnmounts = {};
+        window.acode = {
+          define(name, obj) { __acodeModules[name] = obj; return obj; },
+          require(name) {
+            if (__acodeModules[name]) return __acodeModules[name];
+            const map = {
+              fs,
+              settings,
+              toast: (msg) => ui.showMessage(String(msg ?? '')),
+              alert: (title, msg) => ui.showMessage(String(msg ?? title ?? '')),
+              confirm: async (title, msg) => !!(await ui.showQuickPick(['OK','Cancel'], String(msg ?? title ?? 'Confirm')) === 'OK'),
+              loader: { create(){ return { show(){}, hide(){}, destroy(){} }; }, show(){}, hide(){} },
+              editorManager: { editor: { getValue: () => editor.getText(), setValue: (v) => editor.setText(String(v ?? '')), session: {} }, activeFile: { name: '' } },
+              commands: { execute: (id, ...args) => commandsApi.execute(id, args), add: () => {}, remove: () => {} },
+            };
+            return map[name] || null;
+          },
+          setPluginInit(id, initFn) { __acodePluginInits[id] = initFn; },
+          setPluginUnmount(id, unmountFn) { __acodePluginUnmounts[id] = unmountFn; },
+          exec: async (cmd, ...args) => commandsApi.execute(cmd, args),
+        }; // обратная совместимость старых плагинов
 
         const moduleObj = { exports: {} };
         window.module = moduleObj;
@@ -1220,6 +1245,15 @@ class PluginSandbox {
             const ex = window.module.exports || window.exports || {};
             if (typeof ex.activate === 'function') {
               ex.activate(window.xuncode);
+              return;
+            }
+            // Acode plugin compat: call registered init(s)
+            const ids = Object.keys(__acodePluginInits || {});
+            for (const id of ids) {
+              try {
+                const fn = __acodePluginInits[id];
+                if (typeof fn === 'function') fn('', null, { cacheFileUrl: '', cacheFile: null });
+              } catch (e) { console.error('acode plugin init failed', e); }
             }
           } catch (e) { console.error('plugin activate failed', e); }
         };
