@@ -22,6 +22,11 @@ function showErr(e) {
   errBox.style.display = 'block';
   errBox.textContent = 'CodeMirror 6 (beta) \u043d\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043b\u0441\u044f.\n\u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0434\u0432\u0438\u0436\u043e\u043a \u043d\u0430 Monaco \u0432 \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u0445 \u2192 \u0420\u0435\u0434\u0430\u043a\u0442\u043e\u0440.\n\n\n' + (e && (e.stack || e.message || String(e)));
   console.error(e);
+  try {
+    if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
+      window.flutter_inappwebview.callHandler('onEditorEngineError', String((e && (e.stack || e.message)) || e));
+    }
+  } catch (_) {}
 }
 try {
   const cm = await import('./cm6/codemirror.js');
@@ -45,11 +50,11 @@ try {
   const langSql = await import('./cm6/lang-sql.js');
   const oneDark = await import('./cm6/theme-one-dark.js');
 
-  const { EditorView, keymap, lineNumbers, highlightActiveLineGutter, highlightActiveLine, drawSelection, foldGutter } = view;
+  const { EditorView, keymap, lineNumbers, highlightActiveLineGutter, highlightActiveLine, highlightSpecialChars, drawSelection, foldGutter } = view;
   const { EditorState, Compartment } = state;
   const { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo } = commands;
-  const { syntaxHighlighting, defaultHighlightStyle, indentUnit, bracketMatching } = language;
-  const { autocompletion } = autocomplete;
+  const { syntaxHighlighting, defaultHighlightStyle, indentUnit, bracketMatching, indentOnInput } = language;
+  const { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } = autocomplete;
 
   const langComp = new Compartment();
   const themeComp = new Compartment();
@@ -198,11 +203,14 @@ try {
         foldGutter(),
         drawSelection(),
         history(),
+        highlightSpecialChars(),
         bracketMatching(),
+        closeBrackets(),
+        indentOnInput(),
         highlightActiveLine(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         autocompletion({ override: [xuncodeCompletionSource], activateOnTyping: true }),
-        keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
+        keymap.of([indentWithTab, ...closeBracketsKeymap, ...completionKeymap, ...defaultKeymap, ...historyKeymap]),
         saveKeymap,
         updateListener,
         langComp.of([]),

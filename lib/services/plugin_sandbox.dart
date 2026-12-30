@@ -1240,20 +1240,47 @@ class PluginSandbox {
           stat: async (path) => ({ exists: await fs.exists(path) }),
           createFile: async (path, data) => fs.writeFile(path, data ?? ''),
           mkdir: async (path) => fs.createDir(path),
+          createDirectory: async (path) => fs.createDir(path),
+          rename: (from, to) => fs.move(from, to),
+          move: (from, to) => fs.move(from, to),
+          copy: (from, to) => fs.copy(from, to),
+          copyFile: (from, to) => fs.copy(from, to),
+          remove: (path) => fs.delete(path),
+          rm: (path) => fs.delete(path),
+          unlink: (path) => fs.deleteFile(path),
+          rmdir: (path) => fs.deleteDir(path),
+          readText: (path) => fs.readFile(path),
+          writeText: (path, data) => fs.writeFile(path, data),
+          isFile: async (path) => { try { await fs.listDir(path); return false; } catch (_) { return fs.exists(path); } },
+          isDirectory: async (path) => { try { await fs.listDir(path); return true; } catch (_) { return false; } },
+        });
+        const acodeFile = (p) => ({
+          readFile: () => acodeFsBase.readFile(p),
+          readText: () => acodeFsBase.readFile(p),
+          writeFile: (data) => acodeFsBase.writeFile(p, data),
+          writeText: (data) => acodeFsBase.writeFile(p, data),
+          appendFile: (data) => acodeFsBase.appendFile(p, data),
+          delete: () => acodeFsBase.deleteFile(p),
+          remove: () => acodeFsBase.deleteFile(p),
+          exists: () => acodeFsBase.exists(p),
+          stat: () => acodeFsBase.stat(p),
+          getMetadata: () => acodeFsBase.stat(p),
+          lsDir: () => acodeFsBase.listDir(p),
+          listDir: () => acodeFsBase.listDir(p),
+          copy: (dest) => acodeFsBase.copy(p, dest),
+          copyTo: (dest) => acodeFsBase.copy(p, dest),
+          move: (dest) => acodeFsBase.move(p, dest),
+          moveTo: (dest) => acodeFsBase.move(p, dest),
+          renameTo: (dest) => acodeFsBase.move(p, dest),
+          isFile: () => acodeFsBase.isFile(p),
+          isDirectory: () => acodeFsBase.isDirectory(p),
+          createFile: (name, data) => acodeFsBase.createFile((p.replace(/[\\/]+$/,'') + '/' + String(name||'')).replace(/\\/g,'/'), data),
+          name: p.split(/[\\/]/).pop() || '',
+          url: p,
         });
         const acodeFs = Object.assign(function(url) {
           const p = String(url || '');
-          return Object.assign({
-            readFile: () => acodeFsBase.readFile(p),
-            writeFile: (data) => acodeFsBase.writeFile(p, data),
-            delete: () => acodeFsBase.deleteFile(p),
-            exists: () => acodeFsBase.exists(p),
-            stat: () => acodeFsBase.stat(p),
-            lsDir: () => acodeFsBase.listDir(p),
-            createFile: (name, data) => acodeFsBase.createFile((p.replace(/[\\/]+$/,'') + '/' + String(name||'')).replace(/\\/g,'/'), data),
-            name: p.split(/[\\/]/).pop() || '',
-            url: p,
-          }, acodeFsBase);
+          return Object.assign(acodeFile(p), acodeFsBase);
         }, acodeFsBase);
 
         const acodeSession = {
@@ -1386,7 +1413,38 @@ class PluginSandbox {
                 return api;
               },
               fileList: [],
-              actionStack: { push() {}, pop() {}, remove() {} },
+              actionStack: (() => {
+                const stack = [];
+                return {
+                  push(action) { if (action) stack.push(action); return action; },
+                  pop() { return stack.pop(); },
+                  remove(action) { const i = stack.indexOf(action); if (i >= 0) stack.splice(i, 1); },
+                  get(id) { return stack.find(a => a && (a.id === id || a.name === id)) || null; },
+                  has(id) { return !!this.get(id); },
+                  clear() { stack.length = 0; },
+                  list() { return stack.slice(); },
+                };
+              })(),
+              pushNotification: (n) => ui.showMessage(String((n && (n.message || n.title)) || n || '')),
+              notification: {
+                push: (n) => ui.showMessage(String((n && (n.message || n.title)) || n || '')),
+                clear() {},
+                get() { return []; },
+              },
+              EditorFile: function(path, opts) {
+                this.path = String(path || '');
+                this.uri = this.path;
+                this.name = this.path.split(/[\\/]/).pop() || '';
+                this.filename = this.name;
+                this.id = this.path;
+                this.location = this.path;
+                this.session = {};
+                this.options = opts || {};
+                this.write = async () => {};
+                this.save = async () => {};
+                this.readFile = async () => '';
+                this.remove = async () => {};
+              },
               url: { open: (u) => window.open(String(u||''), '_blank') },
               Url: { basename:(p)=>String(p||'').split(/[\\/]/).pop()||'', dirname:(p)=>String(p||'').replace(/[\\/][^\\/]*$/,'') },
               openFolder: { add() {}, remove() {} },
@@ -1441,6 +1499,41 @@ class PluginSandbox {
         window.module = moduleObj;
         window.exports = moduleObj.exports;
 
+        const __acodeCacheKey = '__xc_acode_cache_' + String(window.__xc_pluginId || 'plugin');
+        const __acodeCacheMem = {};
+        const __acodeCacheObj = {
+          uri: 'cache://' + String(window.__xc_pluginId || 'plugin'),
+          readText: async () => {
+            try { return localStorage.getItem(__acodeCacheKey) || ''; } catch (_) { return __acodeCacheMem[__acodeCacheKey] || ''; }
+          },
+          writeText: async (t) => {
+            try { localStorage.setItem(__acodeCacheKey, String(t ?? '')); } catch (_) { __acodeCacheMem[__acodeCacheKey] = String(t ?? ''); }
+          },
+          exists: async () => {
+            try { return localStorage.getItem(__acodeCacheKey) !== null; } catch (_) { return Object.prototype.hasOwnProperty.call(__acodeCacheMem, __acodeCacheKey); }
+          },
+          delete: async () => {
+            try { localStorage.removeItem(__acodeCacheKey); } catch (_) { delete __acodeCacheMem[__acodeCacheKey]; }
+          },
+          remove: async () => {
+            try { localStorage.removeItem(__acodeCacheKey); } catch (_) { delete __acodeCacheMem[__acodeCacheKey]; }
+          },
+          readJSON: async () => {
+            const raw = await __acodeCacheObj.readText();
+            try { return raw ? JSON.parse(raw) : {}; } catch (_) { return {}; }
+          },
+          writeJSON: async (obj) => __acodeCacheObj.writeText(JSON.stringify(obj ?? {})),
+        };
+        let __acodePageEl = document.getElementById('acode-page');
+        if (!__acodePageEl) {
+          __acodePageEl = document.createElement('div');
+          __acodePageEl.id = 'acode-page';
+          __acodePageEl.style.cssText = 'display:none;position:fixed;inset:0;z-index:99999;background:#1e1e1e;color:#d4d4d4;overflow:auto;';
+          document.body.appendChild(__acodePageEl);
+        }
+        window.__acode_showPage = function () { __acodePageEl.style.display = 'block'; };
+        window.__acode_hidePage = function () { __acodePageEl.style.display = 'none'; };
+
         window.__plugin_activate = function () {
           try {
             const ex = window.module.exports || window.exports || {};
@@ -1451,10 +1544,11 @@ class PluginSandbox {
             }
             // Acode plugin compat: call registered init(s)
             const ids = Object.keys(__acodePluginInits || {});
+            const baseUrl = 'plugins/' + String(window.__xc_pluginId || 'plugin') + '/';
             for (const id of ids) {
               try {
                 const fn = __acodePluginInits[id];
-                if (typeof fn === 'function') fn('', null, { cacheFileUrl: '', cacheFile: null });
+                if (typeof fn === 'function') fn(baseUrl, __acodePageEl, { cacheFileUrl: __acodeCacheObj.uri, cacheFile: __acodeCacheObj });
               } catch (e) { console.error('acode plugin init failed', e); }
             }
           } catch (e) { console.error('plugin activate failed', e); }
@@ -1477,6 +1571,7 @@ class PluginSandbox {
     return '''
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"></head><body>
+<script>window.__xc_pluginId = ${jsonEncode(pluginId)};</script>
 <script>$runtime</script>
 <script>
 try {

@@ -780,6 +780,18 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void _registerHandlers(InAppWebViewController ctrl, SettingsModel settings) {
     ctrl.addJavaScriptHandler(
+      handlerName: 'onEditorEngineError',
+      callback: (args) async {
+        if (!mounted) return;
+        if (settings.editorEngine != 'codemirror') return;
+        await settings.set('editor.engine', 'monaco');
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ошибка CodeMirror 6 — переключено на Monaco')),
+        );
+      },
+    );
+    ctrl.addJavaScriptHandler(
       handlerName: 'onCursorChange',
       callback: (args) {
         if (!mounted) return;
