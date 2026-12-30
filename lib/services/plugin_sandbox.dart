@@ -1266,9 +1266,11 @@ class PluginSandbox {
             commands: { addCommand() {}, removeCommand() {} },
           },
           activeFile: { name: '', filename: '', id: '', location: '', uri: '', session: {} },
-          getFile: async () => ({ name: window.__xc_activeName || '' }),
+          files: [],
+          getFile: async () => ({ ...(acodeEditorManager.activeFile || {}), name: window.__xc_activeName || (acodeEditorManager.activeFile && acodeEditorManager.activeFile.name) || '' }),
           addCommand: (cmd) => { if (cmd && cmd.name) __acodeCommands[cmd.name] = cmd.exec; },
           removeCommand: (name) => { delete __acodeCommands[name]; },
+          on() {}, off() {}, emit() {},
         };
 
         const acodeCommands = {
