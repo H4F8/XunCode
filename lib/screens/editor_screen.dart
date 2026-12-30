@@ -327,6 +327,53 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Future<void> _insertToEditor(String text) async {
+    final b = _editorBridge;
+    if (b == null) return;
+    await b.insertText(text);
+  }
+
+  Widget _buildQuickSymbolBar() {
+    const keys = ['Tab', '{', '}', '(', ')', '[', ']', ';', ':', '=', '"', "'", '<', '>', '/', '\\', '|', '&'];
+    return Container(
+      height: 36,
+      decoration: const BoxDecoration(
+        color: VscodeTheme.bgSidebar,
+        border: Border(top: BorderSide(color: VscodeTheme.border)),
+      ),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        itemCount: keys.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 6),
+        itemBuilder: (_, i) {
+          final k = keys[i];
+          return Center(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(4),
+              onTap: () {
+                if (k == 'Tab') {
+                  _insertToEditor('  ');
+                } else {
+                  _insertToEditor(k);
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: VscodeTheme.bgInput,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: VscodeTheme.border),
+                ),
+                child: Text(k, style: const TextStyle(color: VscodeTheme.fg, fontSize: 12, fontFamily: 'monospace')),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildPhoneLayout(OpenFilesModel filesModel, SettingsModel settings) {
     return Column(
       children: [
@@ -371,6 +418,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ],
           ),
         ),
+        _buildQuickSymbolBar(),
         VscodeStatusBar(
           fileName: filesModel.active?.name ?? '',
           language: _currentLang,
