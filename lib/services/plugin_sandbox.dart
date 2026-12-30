@@ -1229,14 +1229,32 @@ class PluginSandbox {
         const __acodePluginUnmounts = {};
         const __acodeCommands = {};
 
-        const acodeFs = Object.assign({}, fs, {
+        const acodeFsBase = Object.assign({}, fs, {
           readFile: (path, encoding) => fs.readFile(path),
           writeFile: (path, data) => fs.writeFile(path, data),
           listDir: (path) => fs.listDir(path),
           readdir: (path) => fs.listDir(path),
+          lsDir: (path) => fs.listDir(path),
           delete: (path) => fs.deleteFile(path),
+          deleteFile: (path) => fs.deleteFile(path),
           stat: async (path) => ({ exists: await fs.exists(path) }),
+          createFile: async (path, data) => fs.writeFile(path, data ?? ''),
+          mkdir: async (path) => fs.createDir(path),
         });
+        const acodeFs = Object.assign(function(url) {
+          const p = String(url || '');
+          return Object.assign({
+            readFile: () => acodeFsBase.readFile(p),
+            writeFile: (data) => acodeFsBase.writeFile(p, data),
+            delete: () => acodeFsBase.deleteFile(p),
+            exists: () => acodeFsBase.exists(p),
+            stat: () => acodeFsBase.stat(p),
+            lsDir: () => acodeFsBase.listDir(p),
+            createFile: (name, data) => acodeFsBase.createFile((p.replace(/[\\/]+$/,'') + '/' + String(name||'')).replace(/\\/g,'/'), data),
+            name: p.split(/[\\/]/).pop() || '',
+            url: p,
+          }, acodeFsBase);
+        }, acodeFsBase);
 
         const acodeEditorManager = {
           editor: {
