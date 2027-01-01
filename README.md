@@ -1,226 +1,164 @@
-# XunCode
-
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Build APK](https://github.com/H4F8/XunCode/actions/workflows/build.yml/badge.svg)](https://github.com/H4F8/XunCode/actions/workflows/build.yml)
-
-> **Open-source code editor for Android.** Built with Flutter and the CodeMirror 6 / Monaco Editor engines. Free to use, modify, and contribute. Licensed under [Apache-2.0](LICENSE).
-
-## Screenshots
-
 <p align="center">
-  <a href="docs/screenshots/phone.png"><img src="docs/screenshots/phone.png" width="22%" alt="XunCode on a phone with recent files, projects and bottom navigation"></a>
-  &nbsp;
-  <a href="docs/screenshots/tablet.png"><img src="docs/screenshots/tablet.png" width="71%" alt="XunCode on a tablet with recent files beside an expanded project tree"></a>
+  <img src="docs/assets/banner.png" width="100%" alt="XunCode for Android phones and tablets">
 </p>
 
-The home screen stacks recent files and projects on phones. Wider windows show both lists side by side. These Flutter previews use sample projects. Select either image for the full resolution.
-
-### Editor, terminal and plugins
-
 <p align="center">
-  <a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" width="31%" alt="Editing habits.js in CodeMirror with three open tabs"></a>
-  <a href="docs/screenshots/terminal.png"><img src="docs/screenshots/terminal.png" width="31%" alt="Running the JavaScript example in the terminal panel"></a>
-  <a href="docs/screenshots/plugins.png"><img src="docs/screenshots/plugins.png" width="31%" alt="Plugin marketplace with a sample catalog"></a>
+  <strong>Edit a project, search its files and open a shell on Android.</strong><br>
+  XunCode puts file navigation below the editor on a phone and beside it on a tablet.
 </p>
 
-### Files and workspace search
-
-![Tablet editor with the Orchid project open in the file explorer](docs/screenshots/explorer.png)
-
-![Workspace search results for habit beside the JavaScript source](docs/screenshots/search.png)
-
-### Settings, languages and proxy
-
 <p align="center">
-  <a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" width="31%" alt="Editor appearance and code completion settings"></a>
-  <a href="docs/screenshots/languages.png"><img src="docs/screenshots/languages.png" width="31%" alt="Built-in language installers"></a>
-  <a href="docs/screenshots/proxy.png"><img src="docs/screenshots/proxy.png" width="31%" alt="Network proxy configuration"></a>
+  <a href="https://github.com/H4F8/XunCode/releases/latest"><b>Download APK</b></a>　·　<a href="#quick-start">Quick start</a>　·　<a href="#gallery">Gallery</a>　·　<a href="#settings">Settings</a>　·　<a href="#plugins">Plugins</a>　·　<a href="#build-from-source">Build</a>　·　<a href="https://github.com/H4F8/XunCode-Desktop">Windows</a>
 </p>
 
-*These desktop-rendered previews combine Flutter screens with CodeMirror and xterm.js. The project, shell session and marketplace catalog use demonstration data.*
+## Quick start
 
-## Overview
+1. Open [GitHub Releases](https://github.com/H4F8/XunCode/releases/latest) on your device. Download **app-release.apk** under **Assets** and open it to install.
+2. Tap **Open file…** to pick a file, or open **Files** to create a project. On a tablet, use the folder icon on the left.
+3. Edit a file and tap the save icon. Tap the magnifier below the code to find or replace text in that file. Use **Search** in the navigation bar to look across the project.
 
-XunCode is a native Android code editor that brings a desktop-like editing experience to mobile devices. It combines the Monaco Editor (the same engine powering Visual Studio Code) with a plugin ecosystem, an embedded terminal backed by a native Rust engine, and deep customization options.
+> [!NOTE]
+> The gallery documents the source tree. The New Year theme and read-only image viewer are local changes. They are not included in the v1.3.2 APK. [Actions builds](https://github.com/H4F8/XunCode/actions/workflows/build.yml) follow the commits on GitHub.
 
-## Real feature set
+[![Tablet home with recent files beside an expanded project](docs/screenshots/android-tablet.png)](docs/screenshots/android-tablet.png)
 
-### Editor
-- **Monaco Editor** — syntax highlighting, bracket matching, auto-indentation, and minimap for 25+ languages including JavaScript, TypeScript, Python, Dart, Go, Rust, C/C++, Java, Kotlin, PHP, Ruby, Lua, HTML, CSS, SCSS, JSON, YAML, Markdown, Shell, SQL, Swift, and XML.
-- **Settings** — configurable font size, font family, tab size, word wrap, auto-save, and completion behavior.
-- **File tabs** — open multiple files, switch between them, and track unsaved changes.
-- **Project sidebar** — browse the projects directory, open files, and navigate the workspace.
+## Compatibility
 
-### Terminal (native Rust engine)
-- **Rust PTY core** — [`xuncode-core`](https://github.com/H4F8/xuncode-core) (checked out as the `mobile_core/` submodule) is compiled to `libxuncode_core.so` and loaded via JNI. It opens a real PTY (`posix_openpt` + `fork`/`setsid`/`TIOCSCTTY`), pumps raw bytes without `BufferedReader`/char decoding, decodes UTF-8 incrementally and resizes with `TIOCSWINSZ` + `SIGWINCH`. No AXS server, no WebSocket relay, no artificial startup sleeps.
-- **proot + Alpine Linux** — a full user-space Linux environment (no root required), started by the Rust engine with the bundled `libproot.so` and loaders.
-- **Fallback shell** — if Alpine is not installed or PRoot fails, the app falls back to `/system/bin/sh` (also over a PTY).
-- **Multiple tabs** — open several terminal sessions at once.
-- **On-screen keys** — quick-access row for Ctrl, Esc, Tab, arrow keys, and common symbols.
+| Component | Support |
+| --- | --- |
+| Device | Android 8.0 or later (API 26+). The bundled native libraries target ARM64 (`arm64-v8a`). |
+| Editor | CodeMirror 6 by default. Monaco is available in settings. Both engines ship in the APK. |
+| Terminal | Alpine Linux through PRoot and a Rust pseudo-terminal. No root required. A limited Android shell is available as a fallback. |
+| Connectivity | Local editing works offline. Downloads, the marketplace and GitHub sync require a connection. |
+| Languages | English and Russian are bundled. Add a `.txt` translation in the Languages folder and refresh the list in settings. |
 
-### Network
-- **Proxy support** — HTTP/HTTPS and SOCKS5 proxies in *Settings → Network → Proxy*: host, port, optional username/password, connection test. Applied to the marketplace, reviews, plugin installs, update checks/APK downloads, runtime downloads, GitHub sign-in, package registry search, and plugin HTTP requests. SOCKS5 supports RFC 1929 auth and resolves DNS names on the proxy side.
-- **Git repository sync** — *Settings → Sync → Git repository sync*: bind a project folder to a GitHub repository and compare / download / upload changes. Uses the GitHub REST Git Data API (blobs, trees, commits, refs) with the secure GitHub token — no bundled libgit2.
+## Gallery
 
-### Plugins
-- **Acode compatibility** — [Supported APIs and limitations](docs/ACODE_COMPAT.md) cover command registration, file operations and editor events.
-- **GitHub-based plugins** — install any public repository that contains `plugin.json` + `main.js`.
-- **Sandboxed execution** — plugins run inside an isolated `HeadlessInAppWebView` with a permission model.
-- **Plugin API** — JavaScript API covering editor access, file system, HTTP requests, terminal/process execution, settings, storage, workspace search, and UI prompts.
-- **Marketplace** — browse and install plugins from the built-in catalog, with ratings and community reviews.
+Select an image to open the full resolution. The app screens below were captured from the Flutter widgets with sample projects and an isolated profile. The editor and terminal examples use the bundled web components, captured separately on a desktop.
 
-### Customization
-- **UI language packs** — Russian and English are bundled; additional languages can be added by placing `.txt` files in `Shared/XunCode/Languages/`. The User Agreement text is stored in the same language file (`legal.text`), so community translations cover the whole interface.
-- **Language / runtime installer** — download and install development runtimes such as Python, Node.js, Go, Rust, Ruby, Lua, PHP, Java, or any custom URL.
-- **Theme** — VS Code Dark+-inspired color theme with a consistent visual style across the app.
+<p align="center">
+  <a href="docs/screenshots/android-phone.png"><img src="docs/screenshots/android-phone.png" width="28%" alt="Phone home"></a>　<a href="docs/screenshots/android-settings.png"><img src="docs/screenshots/android-settings.png" width="28%" alt="Editor settings"></a>　<a href="docs/screenshots/android-runtimes.png"><img src="docs/screenshots/android-runtimes.png" width="28%" alt="Language installers"></a>
+</p>
 
-### Platforms
-- **Android** — the only target. Minimum SDK 26, recommended Android 10+ (API 29+), arm64-v8a. Native binaries (`libproot.so`, loaders, `libxuncode_core.so`) are shipped in `jniLibs/arm64-v8a/`.
+| [![Read-only preview of the XunCode icon](docs/screenshots/android-image.png)](docs/screenshots/android-image.png) | [![Tablet home with the New Year theme enabled](docs/screenshots/android-winter.png)](docs/screenshots/android-winter.png) |
+| :--- | :--- |
+| **Images** · Pinch to zoom or double-tap to reset. | **New Year** · Snow stays on the home screen, away from the code. |
 
-### Marketplace backend (Rust on Vercel)
-- **Rust / axum server** in `market/` — deployed as a single Vercel Function using the official Rust runtime (`vercel_runtime`). The same router serves the marketplace API (`/api/plugins/*`, `/api/admin/*`, `/api/ideas/*`, `/api/reports/*`, `/api/auth/*`) and the embedded web UI (`/`, `/admin`) at <https://xuncode-market.vercel.app>.
-- **Storage** — local JSON files for development, or Upstash Redis REST (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`) in production, with gzip/brotli-compatible value encoding.
-- **Auth** — GitHub OAuth sessions and raw GitHub tokens; admin access is granted via `ADMIN_API_KEY` or logins listed in `ADMIN_GITHUB_LOGINS`.
-- Details and deployment: [market/README.md](market/README.md).
+<details>
+<summary>Compare the two themes on the same tablet layout</summary>
 
-### Smart updates (GitHub Releases)
-XunCode has a self-contained update engine with no backend: everything is driven by the release notes published in the [H4F8 releases](https://github.com/H4F8/XunCode/releases).
+[![Standard and New Year views of the same workspace](docs/comparisons/themes.png)](docs/comparisons/themes.png)
 
-- **Soft update** — a new feature release shows a red badge on the Settings gear and inside *Settings → Software Update*. Opening the dialog shows the release changelog rendered as Markdown; closing it silences the badge until the next release.
-- **Hard update** — for critical security fixes the first line of the release body contains a marker:
-  ```
-  [HARD UPDATE: GITHUB, RUSTORE]
-  ```
-  The listed install sources get their IDE fully blocked by a full-screen warning with the developer's changelog text; the Back button exits the app entirely.
-- **In-app auto-download & install** — for GitHub builds, updating downloads the release APK in the background with a progress dialog, then launches the system installer through a `FileProvider`. If the “Install unknown apps” permission is missing, the dialog opens the system settings screen and lets the user retry. If the download fails or the release has no APK asset, the app falls back to the browser/release page. RuStore builds open the XunCode page inside the RuStore app.
-- **Install-source detection** — on Android the app detects whether it was installed from RuStore (`ru.vk.store`) or elsewhere (GitHub APK / sideload) via `PackageManager.getInstallSourceInfo()`. While a build is still under RuStore moderation, simply omit `RUSTORE` from the marker — store users will only see the soft badge until you edit the release text.
-- **Offline-first safety** — if the network is unavailable or GitHub is unreachable, the check silently fails and the editor keeps working offline. No update logic ever blocks an offline user.
+[Standard](docs/screenshots/android-tablet.png) · [New Year](docs/screenshots/android-winter.png)
 
-## Requirements
+</details>
 
-| Requirement | Minimum version |
-|-------------|-----------------|
-| Android (non-root) | API 26 (Android 8.0), arm64-v8a |
-| Flutter | 3.44.8 (CI) / 3.24.5+ |
-| Dart | 3.3.0 or newer |
-| Rust (for `mobile_core/`) | stable + `cargo-ndk` |
-| Android NDK | 28.2.13676358 |
+## Editing and projects
 
-## Install
+- **Tabs** keep several files open. A dot marks unsaved changes. With the keyboard open, the extra row gives you brackets, quotes and indentation.
+- **Workspace search** lists matching lines and filenames. Turn on case sensitivity to distinguish names such as `User` and `user`.
+- **Images** open in read-only tabs. PNG, JPEG, GIF, WebP and BMP previews support panning and zooming.
+- **GitHub sync** compares a local project with a repository. Sign in, then open **Settings → Sync → Git repository sync** to review differences before pulling or pushing.
+- **Terminal sessions** stay active when you hide the panel. Switch tabs to keep a running command separate from your shell prompt.
 
-Download the latest APKs from [GitHub Releases](https://github.com/H4F8/XunCode/releases) or grab CI artifacts from the [Actions tab](https://github.com/H4F8/XunCode/actions).
+## Run an example
+
+Open [habits.mjs](docs/examples/habits.mjs) in the editor. The script calculates progress toward a 14-day goal. With Node.js installed, open **Terminal**, switch to the directory containing the file and run `node habits.mjs`.
+
+| [![Example module in the bundled CodeMirror editor](docs/screenshots/android-code.png)](docs/screenshots/android-code.png) | [![Actual Node.js output displayed by the bundled xterm.js component](docs/screenshots/android-output.png)](docs/screenshots/android-output.png) |
+| :--- | :--- |
+| **Source** · Change Reading from 12 days to 14. | **Result** · The run shown prints 86%. Save and rerun to see 100%. |
+
+The output shown here came from a desktop Node.js run. The APK does not include Node.js.
+
+## Settings
+
+| Control | What it changes |
+| --- | --- |
+| Appearance | Choose the app theme, font and size. Switch off snowfall separately or disable the New Year theme. |
+| Editor | Select CodeMirror 6 or Monaco, a syntax theme, tab width, line wrapping and auto-save behavior. |
+| Completion | Adjust the delay and maximum number of suggestions. |
+| [Programming languages](docs/screenshots/android-runtimes.png) | Browse built-in runtimes or add a custom download. Syntax highlighting alone does not install a runtime. |
+| Network | Configure an HTTP or SOCKS5 proxy for app requests. |
+
+## Plugins
+
+Browse **Plugins** or install a local folder containing a `plugin.json` manifest and a JavaScript entry file. Open the lightning button below the editor to run registered commands.
+
+> [!WARNING]
+> Review a plugin’s source and permissions before installing it. A plugin can request file writes, terminal commands or process execution.
+
+[Plugin API](docs/plugin-api.md) · [Example plugin](example-plugins/hello-world/) · [Acode compatibility](docs/ACODE_COMPAT.md) · [Marketplace backend](market/README.md)
+
+The Acode adapter supports common commands, file operations and editor events. Plugins that require Acode’s own UI, Ace internals or terminal widgets may need changes.
 
 ## Build from source
 
-```sh
-git clone --recursive https://github.com/H4F8/XunCode.git
+The [Android workflow](.github/workflows/build.yml) uses Linux, Flutter 3.44.8, JDK 17, Node.js 20 and stable Rust. Install Android SDK 36 and NDK 28.2.13676358. Set `ANDROID_SDK_ROOT` to your SDK directory and make sure Cargo, Flutter and Dart are on PATH.
+
+<details>
+<summary>Build and test an ARM64 debug APK</summary>
+
+```bash
+git clone --recurse-submodules https://github.com/H4F8/XunCode.git
 cd XunCode
-# If the repository was cloned without --recursive:
-# git submodule update --init --recursive
+export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
+export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--sysroot=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
 
-# Bundle CodeMirror 6 and Monaco Editor assets
-npm install && npm run build:editors
-
-# (Optional) Bundle Alpine rootfs into the APK
-# Skip this to let the app download rootfs on first launch.
-./scripts/bundle-rootfs.sh aarch64
-
-# Build the Rust terminal core and place it into jniLibs
 rustup target add aarch64-linux-android
-cargo install cargo-ndk
+cargo install cargo-ndk --locked
 cargo test --manifest-path mobile_core/Cargo.toml
-cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release --manifest-path mobile_core/Cargo.toml
+(cd mobile_core && cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs build --release)
 
-# Fetch Flutter dependencies
+npm install
+npm run build:editors
+./scripts/bundle-rootfs.sh aarch64
 flutter pub get
-
-# Generate launcher icons
 dart run flutter_launcher_icons
-
-# Android debug APK
+flutter analyze --no-fatal-infos
+node --test test/acode.test.cjs
+flutter test
 flutter build apk --debug
-
-# Marketplace backend (Rust)
-cd market
-cargo test
-cargo run --release
 ```
 
-For the release Android APK you will need a signing keystore. The CI signs release APKs automatically from repository secrets:
+The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`. Both editor bundles and the Alpine archive are build inputs. If the submodules are missing, run `git submodule update --init --recursive`.
 
-| Secret | Meaning |
-|--------|---------|
-| `KEYSTORE_BASE64` | your keystore file, base64-encoded |
-| `KEYSTORE_PASSWORD` | keystore password |
-| `KEY_ALIAS` | key alias inside the keystore |
-| `KEY_PASSWORD` | key password |
+</details>
 
-Generate a keystore once and put it into secrets:
+<details>
+<summary>Release signing and update notices</summary>
 
-```sh
-keytool -genkey -v -keystore upload-keystore.jks \
-  -keyalg RSA -keysize 2048 -validity 10000 -alias xuncode
-base64 -w0 upload-keystore.jks   # Linux; macOS: base64 -i upload-keystore.jks
-```
+The tag workflow uses `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. For a local release, keep signing values in the ignored `android/key.properties`. Verify the signing key before distribution. Never publish a debug-signed APK.
 
-Then add the four secrets in *Settings → Secrets and variables → Actions*. If `KEYSTORE_BASE64` is missing, CI falls back to debug signing with a warning — never publish such an APK.
+Ordinary release notes trigger a soft update notice. For a mandatory GitHub update, use `[HARD UPDATE: GITHUB]` as the first line. Add `RUSTORE` only after that store has approved the build. See the [update service](lib/services/update_service.dart).
 
-For local release builds you can instead create `android/key.properties`:
+</details>
 
-```properties
-storeFile=/absolute/path/upload-keystore.jks
-storePassword=***
-keyAlias=xuncode
-keyPassword=***
-```
+## Troubleshooting
 
-`key.properties` and any `*.jks` must never be committed (already gitignored).
+<details>
+<summary>Why is my project missing?</summary>
 
-## Project layout
+Check the storage paths in settings. The shared project folder is normally `/storage/emulated/0/Shared/XunCode/Projects`. If Android restricts access, the app may use its private directory. Use the folder picker to open an existing project.
 
-```
-XunCode/
-├── android/            # Android Kotlin code, manifest, JNI bridge, native libs
-├── assets/             # Monaco Editor bundle, languages, terminal xterm, plugin examples
-├── docs/               # Plugin API documentation
-├── lib/                # Dart/Flutter source code
-├── market/             # Rust marketplace backend (axum on Vercel + Upstash Redis)
-├── mobile_core/        # Submodule: H4F8/xuncode-core (Rust core: PTY, fs/search, archives)
-├── scripts/            # Monaco bundling and build helpers
-├── test/               # Flutter unit tests
-├── .github/workflows/  # GitHub Actions CI
-├── pubspec.yaml
-└── README.md
-```
+</details>
 
-## Publishing a release (for maintainers)
+<details>
+<summary>Why does the terminal say a command is missing?</summary>
 
-1. Push a tag / create a Release in the repo and attach the built APK asset.
-2. For a regular release write free-form Markdown — users get the soft badge.
-3. For a critical release make the **first line** of the body:
-   ```
-   [HARD UPDATE: GITHUB]
-   ```
-   Add `RUSTORE` to the list only after the build passes moderation, then just edit the release text — the block activates instantly for store users.
+Check whether the session fell back to the Android shell. Alpine tools and installed runtimes may be unavailable there. In Alpine, check the executable with `command -v node` or the equivalent for your runtime.
 
-## Plugin API
+</details>
 
-See the full reference in [docs/plugin-api.md](docs/plugin-api.md). Example plugins are located in [example-plugins/](example-plugins/).
+<details>
+<summary>The editor opens but shows no code</summary>
 
-## Contributing
+Switch editor engines in settings and reopen the file. For a local build, check that `npm run build:editors` completed before building the APK.
 
-Pull requests, bug reports, and feature ideas are welcome.
+</details>
 
-- GitHub: [@H4F8](https://github.com/H4F8)
-- Dev channel: [t.me/XunKal1Dev](https://t.me/XunKal1Dev)
-- Community: [t.me/GodPassTGK](https://t.me/GodPassTGK)
+## Contributing and license
 
-## Acknowledgments
+[Report an issue](https://github.com/H4F8/XunCode/issues) · [Development channel](https://t.me/XunKal1Dev) · [Community](https://t.me/GodPassTGK)
 
-- **Alpine Linux** — lightweight Linux for the terminal: [alpinelinux.org](https://alpinelinux.org)
-- **Monaco Editor** — the code editor engine: [microsoft/monaco-editor](https://github.com/microsoft/monaco-editor)
-- The built-in Android terminal runs a user-space Linux environment via `proot` on a real PTY driven by the native Rust core; binaries are shipped inside the APK.
-
-## License
-
-XunCode is licensed under the [Apache License 2.0](LICENSE).
+XunCode is licensed under the [Apache License 2.0](LICENSE). The Android app uses Flutter, CodeMirror, Monaco, xterm.js, Alpine Linux and PRoot. The [Rust mobile core](https://github.com/H4F8/xuncode-core) is maintained separately.
